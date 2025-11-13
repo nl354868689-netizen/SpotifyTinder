@@ -11,6 +11,14 @@ export default {
         sm: ".1875rem", /* 3px */
       },
       colors: {
+        // Spotify brand colors
+        spotify: {
+          green: "#1DB954",
+          black: "#191414",
+          white: "#FFFFFF",
+          gray: "#535353",
+          lightgray: "#B3B3B3",
+        },
         // Flat / base colors (regular buttons)
         background: "hsl(var(--background) / <alpha-value>)",
         foreground: "hsl(var(--foreground) / <alpha-value>)",
@@ -83,9 +91,13 @@ export default {
         },
       },
       fontFamily: {
-        sans: ["var(--font-sans)"],
+        sans: ["Circular", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "Roboto", "Helvetica", "Arial", "sans-serif"],
         serif: ["var(--font-serif)"],
         mono: ["var(--font-mono)"],
+      },
+      boxShadow: {
+        'card': '0 10px 30px -5px rgba(0, 0, 0, 0.3)',
+        'card-hover': '0 20px 40px -10px rgba(0, 0, 0, 0.4)',
       },
       keyframes: {
         "accordion-down": {

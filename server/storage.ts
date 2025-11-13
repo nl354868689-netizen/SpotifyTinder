@@ -1,37 +1,36 @@
-import { type User, type InsertUser } from "@shared/schema";
-import { randomUUID } from "crypto";
-
-// modify the interface with any CRUD methods
-// you might need
+import { SwipeSession } from "@shared/schema";
 
 export interface IStorage {
-  getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
+  getSwipeSession(playlistId: string): Promise<SwipeSession | undefined>;
+  saveSwipeSession(session: SwipeSession): Promise<void>;
+  updateSwipeSession(playlistId: string, updates: Partial<SwipeSession>): Promise<void>;
+  deleteSwipeSession(playlistId: string): Promise<void>;
 }
 
 export class MemStorage implements IStorage {
-  private users: Map<string, User>;
+  private sessions: Map<string, SwipeSession>;
 
   constructor() {
-    this.users = new Map();
+    this.sessions = new Map();
   }
 
-  async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+  async getSwipeSession(playlistId: string): Promise<SwipeSession | undefined> {
+    return this.sessions.get(playlistId);
   }
 
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
+  async saveSwipeSession(session: SwipeSession): Promise<void> {
+    this.sessions.set(session.playlistId, session);
   }
 
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
-    return user;
+  async updateSwipeSession(playlistId: string, updates: Partial<SwipeSession>): Promise<void> {
+    const existing = this.sessions.get(playlistId);
+    if (existing) {
+      this.sessions.set(playlistId, { ...existing, ...updates });
+    }
+  }
+
+  async deleteSwipeSession(playlistId: string): Promise<void> {
+    this.sessions.delete(playlistId);
   }
 }
 

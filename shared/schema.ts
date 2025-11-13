@@ -1,18 +1,69 @@
-import { sql } from "drizzle-orm";
-import { pgTable, text, varchar } from "drizzle-orm/pg-core";
-import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
-export const users = pgTable("users", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  username: text("username").notNull().unique(),
-  password: text("password").notNull(),
+// Spotify Track from API
+export const spotifyTrackSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  artists: z.array(z.object({
+    id: z.string(),
+    name: z.string(),
+  })),
+  album: z.object({
+    id: z.string(),
+    name: z.string(),
+    images: z.array(z.object({
+      url: z.string(),
+      height: z.number().optional(),
+      width: z.number().optional(),
+    })),
+  }),
+  preview_url: z.string().nullable(),
+  uri: z.string(),
+  duration_ms: z.number(),
 });
 
-export const insertUserSchema = createInsertSchema(users).pick({
-  username: true,
-  password: true,
+export type SpotifyTrack = z.infer<typeof spotifyTrackSchema>;
+
+// Spotify Playlist from API
+export const spotifyPlaylistSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string().nullable(),
+  images: z.array(z.object({
+    url: z.string(),
+    height: z.number().optional(),
+    width: z.number().optional(),
+  })),
+  tracks: z.object({
+    total: z.number(),
+  }),
+  uri: z.string(),
 });
 
-export type InsertUser = z.infer<typeof insertUserSchema>;
-export type User = typeof users.$inferSelect;
+export type SpotifyPlaylist = z.infer<typeof spotifyPlaylistSchema>;
+
+// Swipe Session - tracks current session state
+export const swipeSessionSchema = z.object({
+  playlistId: z.string(),
+  playlistName: z.string(),
+  seedArtistIds: z.array(z.string()),
+  addedTrackIds: z.array(z.string()),
+  rejectedTrackIds: z.array(z.string()),
+  currentRecommendations: z.array(spotifyTrackSchema),
+});
+
+export type SwipeSession = z.infer<typeof swipeSessionSchema>;
+
+// API Response schemas
+export const playlistsResponseSchema = z.object({
+  playlists: z.array(spotifyPlaylistSchema),
+});
+
+export const recommendationsResponseSchema = z.object({
+  tracks: z.array(spotifyTrackSchema),
+});
+
+export const addTrackResponseSchema = z.object({
+  success: z.boolean(),
+  snapshot_id: z.string().optional(),
+});
