@@ -7,7 +7,9 @@ import { ProgressBar } from "@/components/ProgressBar";
 import { EmptyState } from "@/components/EmptyState";
 import { OnboardingOverlay } from "@/components/OnboardingOverlay";
 import { SwipeCardSkeleton } from "@/components/LoadingSkeleton";
-import { ArrowLeft, Music } from "lucide-react";
+import SwipeHistory from "./swipe-history";
+import { FilterDialog, FilterOptions } from "@/components/FilterDialog";
+import { ArrowLeft, Music, Undo2, History } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -21,22 +23,38 @@ export default function SwipeView({ playlist, onBack }: SwipeViewProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [addedCount, setAddedCount] = useState(0);
   const [showOnboarding, setShowOnboarding] = useState(true);
+  const [showHistory, setShowHistory] = useState(false);
   const [seedArtistIds, setSeedArtistIds] = useState<string[]>([]);
   const [allTracks, setAllTracks] = useState<SpotifyTrack[]>([]);
   const [likedTrackIds, setLikedTrackIds] = useState<string[]>([]);
   const [rejectedTrackIds, setRejectedTrackIds] = useState<string[]>([]);
+  const [swipeHistory, setSwipeHistory] = useState<Array<{ track: SpotifyTrack; direction: "left" | "right" }>>([]);
   const [fetchCounter, setFetchCounter] = useState(0);
+  const [filters, setFilters] = useState<FilterOptions>({
+    minPopularity: 0,
+    maxPopularity: 100,
+    minYear: null,
+    maxYear: null,
+    genres: [],
+  });
   const isLoadingMoreRef = useRef(false);
-  const { toast } = useToast();
+  const { toast} = useToast();
 
   const { data, isLoading } = useQuery<{ tracks: SpotifyTrack[] }>({
-    queryKey: ["/api/recommendations", playlist.id, seedArtistIds.join(','), fetchCounter],
+    queryKey: ["/api/recommendations", playlist.id, seedArtistIds.join(','), fetchCounter, JSON.stringify(filters)],
     queryFn: async () => {
       const params = new URLSearchParams({
         playlistId: playlist.id,
         seedArtistIds: seedArtistIds.join(','),
         offset: fetchCounter.toString(),
+        minPopularity: filters.minPopularity.toString(),
+        maxPopularity: filters.maxPopularity.toString(),
       });
+      
+      if (filters.minYear) params.append('minYear', filters.minYear.toString());
+      if (filters.maxYear) params.append('maxYear', filters.maxYear.toString());
+      if (filters.genres.length > 0) params.append('genres', filters.genres.join(','));
+      
       const response = await fetch(`/api/recommendations?${params}`);
       if (!response.ok) throw new Error("Failed to fetch recommendations");
       return response.json();
@@ -63,6 +81,15 @@ export default function SwipeView({ playlist, onBack }: SwipeViewProps) {
   const addTrackMutation = useMutation({
     mutationFn: async (trackId: string) => {
       return apiRequest("POST", `/api/playlists/${playlist.id}/tracks`, { trackId });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/playlists"] });
+    },
+  });
+
+  const removeTrackMutation = useMutation({
+    mutationFn: async (trackId: string) => {
+      return apiRequest("DELETE", `/api/playlists/${playlist.id}/tracks/${trackId}`, {});
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/playlists"] });
@@ -123,6 +150,7 @@ export default function SwipeView({ playlist, onBack }: SwipeViewProps) {
 
     const currentTrack = allTracks[currentIndex];
     setCurrentIndex((prev) => prev + 1);
+    setSwipeHistory(prev => [...prev, { track: currentTrack, direction }]);
 
     if (direction === "right") {
       try {
@@ -154,12 +182,46 @@ export default function SwipeView({ playlist, onBack }: SwipeViewProps) {
   const handleSkip = () => handleSwipe("left");
   const handleLike = () => handleSwipe("right");
 
+  const handleUndo = async () => {
+    if (swipeHistory.length === 0 || currentIndex === 0) return;
+
+    const lastSwipe = swipeHistory[swipeHistory.length - 1];
+    const { track, direction } = lastSwipe;
+
+    setCurrentIndex((prev) => prev - 1);
+    setSwipeHistory(prev => prev.slice(0, -1));
+
+    if (direction === "right") {
+      try {
+        await removeTrackMutation.mutateAsync(track.id);
+        setAddedCount((prev) => Math.max(0, prev - 1));
+        setLikedTrackIds(prev => prev.filter(id => id !== track.id));
+
+        toast({
+          title: "Undone!",
+          description: `Removed ${track.name} from ${playlist.name}`,
+        });
+      } catch (error) {
+        toast({
+          title: "Error",
+          description: "Failed to undo. Please try again.",
+          variant: "destructive",
+        });
+        setCurrentIndex((prev) => prev + 1);
+        setSwipeHistory(prev => [...prev, lastSwipe]);
+      }
+    } else {
+      setRejectedTrackIds(prev => prev.filter(id => id !== track.id));
+    }
+  };
+
   const handleReset = async () => {
     setCurrentIndex(0);
     setAddedCount(0);
     setAllTracks([]);
     setLikedTrackIds([]);
     setRejectedTrackIds([]);
+    setSwipeHistory([]);
     setFetchCounter(0);
     
     try {
@@ -195,6 +257,19 @@ export default function SwipeView({ playlist, onBack }: SwipeViewProps) {
   const currentTrack = allTracks[currentIndex];
   const hasMoreTracks = currentIndex < allTracks.length;
 
+  const likedTracks = allTracks.filter(track => likedTrackIds.includes(track.id));
+  const rejectedTracks = allTracks.filter(track => rejectedTrackIds.includes(track.id));
+
+  if (showHistory) {
+    return (
+      <SwipeHistory
+        likedTracks={likedTracks}
+        rejectedTracks={rejectedTracks}
+        onBack={() => setShowHistory(false)}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-background flex flex-col">
       {showOnboarding && <OnboardingOverlay onDismiss={handleDismissOnboarding} />}
@@ -211,11 +286,40 @@ export default function SwipeView({ playlist, onBack }: SwipeViewProps) {
         </Button>
         <div className="flex items-center gap-2">
           <Music className="w-5 h-5 text-primary" />
-          <h1 className="text-lg font-semibold truncate max-w-[50vw]" data-testid="text-playlist-name">
+          <h1 className="text-lg font-semibold truncate max-w-[35vw]" data-testid="text-playlist-name">
             {playlist.name}
           </h1>
         </div>
-        <div className="w-10" />
+        <div className="flex items-center gap-1">
+          <FilterDialog
+            filters={filters}
+            onApplyFilters={(newFilters) => {
+              setFilters(newFilters);
+              setAllTracks([]);
+              setCurrentIndex(0);
+              setFetchCounter(0);
+            }}
+          />
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={handleUndo}
+            disabled={swipeHistory.length === 0 || removeTrackMutation.isPending}
+            className="hover-elevate active-elevate-2"
+            data-testid="button-undo"
+          >
+            <Undo2 className="w-5 h-5" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setShowHistory(true)}
+            className="hover-elevate active-elevate-2"
+            data-testid="button-history"
+          >
+            <History className="w-5 h-5" />
+          </Button>
+        </div>
       </header>
 
       <ProgressBar current={addedCount} total={20} />

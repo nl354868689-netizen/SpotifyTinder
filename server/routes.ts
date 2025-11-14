@@ -66,6 +66,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const playlistId = req.query.playlistId as string;
       const seedArtistIds = req.query.seedArtistIds as string;
       const offset = parseInt(req.query.offset as string) || 0;
+      const minPopularity = parseInt(req.query.minPopularity as string) || 0;
+      const maxPopularity = parseInt(req.query.maxPopularity as string) || 100;
+      const minYear = req.query.minYear ? parseInt(req.query.minYear as string) : null;
+      const maxYear = req.query.maxYear ? parseInt(req.query.maxYear as string) : null;
+      const genres = req.query.genres ? (req.query.genres as string).split(',') : [];
       
       if (!playlistId || !seedArtistIds) {
         return res.status(400).json({ error: "Missing required query parameters" });
@@ -77,17 +82,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       const targetEnergy = 0.3 + (offset % 7) * 0.1;
       const targetDanceability = 0.3 + ((offset + 2) % 7) * 0.1;
-      const minPopularity = 20 + (offset % 4) * 10;
       
-      const recommendations = await spotify.recommendations.get({
-        seed_artists: artistIdArray,
+      const recommendationParams: any = {
+        seed_artists: genres.length === 0 ? artistIdArray : artistIdArray.slice(0, 5 - genres.length),
         limit: 50,
         min_popularity: minPopularity,
+        max_popularity: maxPopularity,
         target_energy: targetEnergy,
         target_danceability: targetDanceability,
-      });
+      };
 
-      const tracks = recommendations.tracks.map((track) => ({
+      if (genres.length > 0) {
+        recommendationParams.seed_genres = genres.slice(0, 5);
+      }
+
+      const recommendations = await spotify.recommendations.get(recommendationParams);
+
+      let tracks = recommendations.tracks.map((track) => ({
         id: track.id,
         name: track.name,
         artists: track.artists.map((a) => ({ id: a.id, name: a.name })),
@@ -95,11 +106,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
           id: track.album.id,
           name: track.album.name,
           images: track.album.images,
+          release_date: track.album.release_date,
         },
         preview_url: track.preview_url,
         uri: track.uri,
         duration_ms: track.duration_ms,
       }));
+
+      if (minYear !== null || maxYear !== null) {
+        tracks = tracks.filter((track) => {
+          const releaseYear = track.album.release_date 
+            ? parseInt(track.album.release_date.split('-')[0]) 
+            : null;
+          
+          if (!releaseYear) return false;
+          
+          if (minYear && releaseYear < minYear) return false;
+          if (maxYear && releaseYear > maxYear) return false;
+          
+          return true;
+        });
+      }
 
       res.json({ tracks });
     } catch (error: any) {
@@ -126,6 +153,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) {
       console.error("Error adding track to playlist:", error);
       res.status(500).json({ error: error.message || "Failed to add track to playlist" });
+    }
+  });
+
+  app.delete("/api/playlists/:playlistId/tracks/:trackId", async (req, res) => {
+    try {
+      const { playlistId, trackId } = req.params;
+
+      const spotify = await getUncachableSpotifyClient();
+      
+      const trackUri = `spotify:track:${trackId}`;
+      const response = await spotify.playlists.removeItemsFromPlaylist(playlistId, {
+        tracks: [{ uri: trackUri }]
+      });
+
+      res.json({ success: true, snapshot_id: response.snapshot_id });
+    } catch (error: any) {
+      console.error("Error removing track from playlist:", error);
+      res.status(500).json({ error: error.message || "Failed to remove track from playlist" });
     }
   });
 
