@@ -8,6 +8,7 @@ SwipeTune integrates with Spotify using Replit's Spotify connector to provide pe
 
 ## Key Features
 
+### Core Functionality
 - **Spotify Authentication**: Seamless authentication using Replit Spotify connector
 - **Playlist Selection**: Browse and select from user's Spotify playlists
 - **Swipe Interface**: Tinder-style card swipes with smooth animations (framer-motion)
@@ -16,6 +17,11 @@ SwipeTune integrates with Spotify using Replit's Spotify connector to provide pe
 - **Progress Tracking**: Visual indicator showing songs added to playlist
 - **Onboarding**: First-time user tutorial explaining swipe gestures
 
+### Extended Features
+- **Undo Functionality**: Undo button that restores the last swiped card and removes it from Spotify playlist if applicable
+- **Swipe History View**: Dedicated page showing all liked and rejected songs with album art, organized in tabs
+- **Advanced Filtering**: Filter recommendations by genre (multi-select), popularity range (0-100), and release date range
+
 ## Architecture
 
 ### Frontend (React + TypeScript)
@@ -23,11 +29,13 @@ SwipeTune integrates with Spotify using Replit's Spotify connector to provide pe
   - `home.tsx`: Main router handling auth state and navigation
   - `spotify-connect.tsx`: Auth status and connection UI
   - `playlist-selection.tsx`: Grid view of user's playlists
-  - `swipe-view.tsx`: Main swipe interface with card stack
+  - `swipe-view.tsx`: Main swipe interface with card stack, undo button, and filter dialog
+  - `swipe-history.tsx`: History view with liked/rejected tabs
 
 - **Components**:
   - `SwipeCard`: Draggable card with album art, song info, preview playback
   - `ActionButtons`: Skip/Like buttons below cards
+  - `FilterDialog`: Advanced filtering UI with genre, popularity, and date controls
   - `ProgressBar`: Shows number of songs added
   - `PlaylistGrid`: Grid layout of playlists
   - `EmptyState`: Shown when recommendations run out
@@ -38,13 +46,15 @@ SwipeTune integrates with Spotify using Replit's Spotify connector to provide pe
   - `GET /api/auth/status`: Check Spotify connection status
   - `GET /api/playlists`: Fetch user's Spotify playlists
   - `GET /api/playlists/:id/artists`: Extract artist IDs from playlist
-  - `GET /api/recommendations`: Get song recommendations (with offset for variety)
+  - `GET /api/recommendations`: Get song recommendations with filter support (genre, popularity, year)
   - `POST /api/playlists/:id/tracks`: Add track to playlist
+  - `DELETE /api/playlists/:playlistId/tracks/:trackId`: Remove track from playlist (undo)
 
 - **Spotify Integration**:
   - Uses `@spotify/web-api-ts-sdk`
   - Replit connector handles OAuth and token refresh
   - Varies recommendation parameters (energy, danceability, popularity) for diversity
+  - Supports genre seeds, popularity range, and release year filtering
 
 ### State Management
 - React Query for API calls and caching
@@ -156,11 +166,32 @@ The app has been tested for:
 
 ## Recent Changes
 
+### November 14, 2025
+- **Undo Functionality**: Added undo button to restore last swiped card and remove from Spotify playlist
+- **Swipe History View**: Created history page with liked/rejected song tabs and album art display
+- **Advanced Filtering**: Implemented filter dialog with genre multi-select, popularity slider, and date range
+- Fixed query cache invalidation to prevent stale data issues
+- Enhanced seed update logic to use newly liked song's artists
+- Improved Button component usage to follow Shadcn best practices
+
+### Earlier
 - Implemented rejected track filtering to never repeat skipped songs
 - Added parameter variation (energy, danceability) based on fetch offset for diversity
 - Fixed action buttons to use proper Shadcn component wrapping
 - Added comprehensive error handling and fallback mechanisms
 - Improved reset functionality to clear all session tracking
+
+## Known Issues
+
+### Spotify OAuth Configuration
+If you encounter OAuth errors ("Bad OAuth request"), ensure your Spotify app is properly configured:
+1. Go to https://developer.spotify.com/dashboard
+2. Select your Spotify app
+3. Under Settings → User Management, add your Spotify account email address
+4. Re-authorize the Replit Spotify connector
+5. Restart the application workflow
+
+This is required when your Spotify app is in Development Mode, which limits access to explicitly whitelisted users.
 
 ## Credits
 
