@@ -13,7 +13,7 @@ SwipeTune integrates with Spotify using Replit's Spotify connector to provide pe
 - **Playlist Selection**: Browse and select from user's Spotify playlists
 - **Swipe Interface**: Tinder-style card swipes with smooth animations (framer-motion)
 - **Smart Discovery**: Finds music from playlist artists and their related artists that evolves as you like songs
-- **Track Filtering**: Never shows the same liked or rejected song twice in a session
+- **Track Filtering**: Never shows songs already in the playlist, previously liked, or previously rejected
 - **Progress Tracking**: Visual indicator showing songs added to playlist
 - **Onboarding**: First-time user tutorial explaining swipe gestures
 
@@ -46,7 +46,7 @@ SwipeTune integrates with Spotify using Replit's Spotify connector to provide pe
 - **API Routes**:
   - `GET /api/auth/status`: Check Spotify connection status
   - `GET /api/playlists`: Fetch user's Spotify playlists
-  - `GET /api/playlists/:id/artists`: Extract artist IDs from playlist
+  - `GET /api/playlists/:id/artists`: Extract artist IDs and existing track IDs from playlist (with pagination)
   - `GET /api/recommendations`: Smart recommendations with learning
     - Builds weighted pool from playlist artists (liked artists get 2-5x weight)
     - Filters out recently served artists (last 30)
@@ -187,6 +187,15 @@ The app has been tested for:
 ## Recent Changes
 
 ### November 19, 2025 (Latest)
+- **Duplicate Track Filtering**: Prevents songs already in the playlist from being recommended
+  - Backend fetches all existing tracks from playlist (up to 10,000 tracks with pagination)
+  - Frontend maintains `existingTrackIds` state that filters out tracks already in playlist
+  - When user likes a song, it's immediately added to existingTrackIds to prevent re-recommendation
+  - When user undoes, track is removed from existingTrackIds so it can be recommended again
+  - On reset, existingTrackIds is refreshed from playlist without clearing (prevents race condition)
+  - Recommendations filter against: existing playlist tracks + liked + rejected + current deck
+  - Solves issue where users would see songs they already have in their playlist
+
 - **Multi-User Session Support**: Complete rewrite from single-user to multi-user architecture
   - Added express-session middleware for session-based authentication
   - Each visitor gets their own isolated session with separate Spotify tokens
