@@ -120,23 +120,50 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { playlistId } = req.params;
       const spotify = await getUncachableSpotifyClient(req.session);
       
-      const playlistTracks = await spotify.playlists.getPlaylistItems(playlistId, undefined, undefined, 50);
+      // Fetch ALL tracks from playlist (pagination support)
+      let allPlaylistTracks: any[] = [];
+      let offset = 0;
+      const limit = 50; // Max allowed by Spotify API
+      let hasMore = true;
+      
+      // Fetch all tracks without limit (pagination handles large playlists)
+      while (hasMore) {
+        const playlistTracks = await spotify.playlists.getPlaylistItems(playlistId, undefined, undefined, limit, offset);
+        allPlaylistTracks = allPlaylistTracks.concat(playlistTracks.items);
+        hasMore = playlistTracks.items.length === limit;
+        offset += limit;
+        
+        // Safety check: if we've fetched over 10,000 tracks, something might be wrong
+        if (offset > 10000) {
+          console.warn(`Playlist ${playlistId} has over 10,000 tracks - stopping fetch`);
+          break;
+        }
+      }
       
       const artistIds = new Set<string>();
-      playlistTracks.items.forEach((item) => {
+      const trackIds = new Set<string>();
+      
+      allPlaylistTracks.forEach((item) => {
         if (item.track && 'artists' in item.track) {
-          item.track.artists.forEach((artist) => {
+          // Collect track ID
+          trackIds.add(item.track.id);
+          
+          // Collect artist IDs
+          item.track.artists.forEach((artist: any) => {
             artistIds.add(artist.id);
           });
         }
       });
 
-      // Return all unique artists, not just first 5
       const uniqueArtistIds = Array.from(artistIds);
+      const existingTrackIds = Array.from(trackIds);
       
-      console.log(`Found ${uniqueArtistIds.length} unique artists in playlist`);
+      console.log(`Found ${uniqueArtistIds.length} unique artists and ${existingTrackIds.length} existing tracks in playlist`);
       
-      res.json({ artistIds: uniqueArtistIds });
+      res.json({ 
+        artistIds: uniqueArtistIds,
+        existingTrackIds: existingTrackIds
+      });
     } catch (error: any) {
       console.error("Error fetching playlist artists:", error);
       res.status(500).json({ error: error.message || "Failed to fetch playlist artists" });

@@ -28,6 +28,7 @@ export default function SwipeView({ playlist, onBack }: SwipeViewProps) {
   const [allTracks, setAllTracks] = useState<SpotifyTrack[]>([]);
   const [likedTrackIds, setLikedTrackIds] = useState<string[]>([]);
   const [rejectedTrackIds, setRejectedTrackIds] = useState<string[]>([]);
+  const [existingTrackIds, setExistingTrackIds] = useState<string[]>([]); // Tracks already in playlist
   const [swipeHistory, setSwipeHistory] = useState<Array<{ track: SpotifyTrack; direction: "left" | "right" }>>([]);
   const [fetchCounter, setFetchCounter] = useState(0);
   const [filters, setFilters] = useState<FilterOptions>({
@@ -64,19 +65,20 @@ export default function SwipeView({ playlist, onBack }: SwipeViewProps) {
 
   useEffect(() => {
     if (data?.tracks) {
-      const existingIds = new Set(allTracks.map(t => t.id));
+      const currentTrackIds = new Set(allTracks.map(t => t.id));
       const likedIds = new Set(likedTrackIds);
       const rejectedIds = new Set(rejectedTrackIds);
+      const existingIds = new Set(existingTrackIds); // Filter out tracks already in playlist
       
       const newTracks = data.tracks.filter(
-        track => !likedIds.has(track.id) && !rejectedIds.has(track.id) && !existingIds.has(track.id)
+        track => !likedIds.has(track.id) && !rejectedIds.has(track.id) && !currentTrackIds.has(track.id) && !existingIds.has(track.id)
       );
       
       if (newTracks.length > 0) {
         setAllTracks(prev => [...prev, ...newTracks]);
       }
     }
-  }, [data, likedTrackIds, rejectedTrackIds, allTracks]);
+  }, [data, likedTrackIds, rejectedTrackIds, existingTrackIds, allTracks]);
 
   const addTrackMutation = useMutation({
     mutationFn: async ({ trackId, artistIds }: { trackId: string; artistIds: string[] }) => {
@@ -109,6 +111,12 @@ export default function SwipeView({ playlist, onBack }: SwipeViewProps) {
         if (data.artistIds && data.artistIds.length > 0) {
           // Use ALL artists from the playlist for maximum variety
           setSeedArtistIds(data.artistIds);
+          
+          // Store existing track IDs to prevent recommending duplicates
+          if (data.existingTrackIds && data.existingTrackIds.length > 0) {
+            setExistingTrackIds(data.existingTrackIds);
+            console.log(`Loaded ${data.existingTrackIds.length} existing tracks from playlist - these will be filtered out from recommendations`);
+          }
         } else {
           setSeedArtistIds(["4NHQUGzhtTLFvgF5SZesLK", "6eUKZXaKkcviH0Ku9w2n3V", "1Xyo4u8uXC1ZmMpatF05PJ"]);
           toast({
@@ -160,6 +168,9 @@ export default function SwipeView({ playlist, onBack }: SwipeViewProps) {
         await addTrackMutation.mutateAsync({ trackId: currentTrack.id, artistIds });
         setAddedCount((prev) => prev + 1);
         setLikedTrackIds(prev => [...prev, currentTrack.id]);
+        
+        // Add to existing tracks so it won't be recommended again
+        setExistingTrackIds(prev => [...prev, currentTrack.id]);
 
         // Add new artists to the pool (no limit)
         const updatedSeeds = Array.from(new Set([...seedArtistIds, ...artistIds]));
@@ -199,6 +210,9 @@ export default function SwipeView({ playlist, onBack }: SwipeViewProps) {
         await removeTrackMutation.mutateAsync(track.id);
         setAddedCount((prev) => Math.max(0, prev - 1));
         setLikedTrackIds(prev => prev.filter(id => id !== track.id));
+        
+        // Remove from existing tracks so it can be recommended again
+        setExistingTrackIds(prev => prev.filter(id => id !== track.id));
 
         toast({
           title: "Undone!",
@@ -219,6 +233,7 @@ export default function SwipeView({ playlist, onBack }: SwipeViewProps) {
   };
 
   const handleReset = async () => {
+    // Don't clear existingTrackIds yet to prevent duplicates during async refetch
     setCurrentIndex(0);
     setAddedCount(0);
     setAllTracks([]);
@@ -232,6 +247,13 @@ export default function SwipeView({ playlist, onBack }: SwipeViewProps) {
       const data = await response.json();
       if (data.artistIds && data.artistIds.length > 0) {
         setSeedArtistIds(data.artistIds.slice(0, 5));
+        
+        // Refresh existing track IDs to include all tracks added during the session
+        // This overwrites the old list with the updated one from the playlist
+        if (data.existingTrackIds && data.existingTrackIds.length > 0) {
+          setExistingTrackIds(data.existingTrackIds);
+          console.log(`Reset: Refreshed ${data.existingTrackIds.length} existing tracks from playlist`);
+        }
       } else {
         setSeedArtistIds(["4NHQUGzhtTLFvgF5SZesLK", "6eUKZXaKkcviH0Ku9w2n3V", "1Xyo4u8uXC1ZmMpatF05PJ"]);
       }
