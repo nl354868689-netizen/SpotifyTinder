@@ -42,7 +42,7 @@ export const spotifyPlaylistSchema = z.object({
 
 export type SpotifyPlaylist = z.infer<typeof spotifyPlaylistSchema>;
 
-// Swipe Session - tracks current session state
+// Swipe Session - tracks current session state with learning
 export const swipeSessionSchema = z.object({
   playlistId: z.string(),
   playlistName: z.string(),
@@ -50,6 +50,9 @@ export const swipeSessionSchema = z.object({
   addedTrackIds: z.array(z.string()),
   rejectedTrackIds: z.array(z.string()),
   currentRecommendations: z.array(spotifyTrackSchema),
+  // Smart learning: track which artists the user likes
+  artistPreferences: z.record(z.string(), z.number()).optional(), // artistId -> like count
+  discoveredRelatedArtists: z.array(z.string()).optional(), // artists found via Related Artists API
 });
 
 export type SwipeSession = z.infer<typeof swipeSessionSchema>;

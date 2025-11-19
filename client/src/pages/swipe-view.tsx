@@ -79,8 +79,8 @@ export default function SwipeView({ playlist, onBack }: SwipeViewProps) {
   }, [data, likedTrackIds, rejectedTrackIds, allTracks]);
 
   const addTrackMutation = useMutation({
-    mutationFn: async (trackId: string) => {
-      return apiRequest("POST", `/api/playlists/${playlist.id}/tracks`, { trackId });
+    mutationFn: async ({ trackId, artistIds }: { trackId: string; artistIds: string[] }) => {
+      return apiRequest("POST", `/api/playlists/${playlist.id}/tracks`, { trackId, artistIds });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/playlists"] });
@@ -155,13 +155,14 @@ export default function SwipeView({ playlist, onBack }: SwipeViewProps) {
 
     if (direction === "right") {
       try {
-        await addTrackMutation.mutateAsync(currentTrack.id);
+        // Send artist IDs so backend can learn preferences
+        const artistIds = currentTrack.artists.map((a) => a.id);
+        await addTrackMutation.mutateAsync({ trackId: currentTrack.id, artistIds });
         setAddedCount((prev) => prev + 1);
         setLikedTrackIds(prev => [...prev, currentTrack.id]);
 
         // Add new artists to the pool (no limit)
-        const newArtistIds = currentTrack.artists.map((a) => a.id);
-        const updatedSeeds = Array.from(new Set([...seedArtistIds, ...newArtistIds]));
+        const updatedSeeds = Array.from(new Set([...seedArtistIds, ...artistIds]));
         
         setSeedArtistIds(updatedSeeds);
 

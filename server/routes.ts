@@ -115,13 +115,41 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const allTracks: any[] = [];
       const seenTrackIds = new Set<string>();
 
-      // Pick MANY random artists and get just a few tracks from each for maximum variety
-      const artistsPerFetch = Math.min(25, artistIdArray.length); // Use up to 25 different artists
-      const tracksPerArtist = 2; // Only get 2 tracks from each artist
-      const shuffledArtists = [...artistIdArray].sort(() => Math.random() - 0.5);
-      const selectedArtists = shuffledArtists.slice(0, artistsPerFetch);
+      // SMART LEARNING: Get user's artist preferences from session
+      const session = await storage.getSwipeSession(playlistId);
+      const artistPreferences = session?.artistPreferences || {};
+      const discoveredRelated = session?.discoveredRelatedArtists || [];
 
-      console.log(`Randomly selected ${selectedArtists.length} different artists from ${artistIdArray.length} total`);
+      // Weighted random selection based on user likes
+      const weightedArtistPool: string[] = [];
+      
+      artistIdArray.forEach(artistId => {
+        const likeCount = artistPreferences[artistId] || 0;
+        // Artists they've liked get added multiple times (weight = likes + 1)
+        const weight = Math.min(likeCount + 1, 5); // Cap at 5x weight
+        for (let i = 0; i < weight; i++) {
+          weightedArtistPool.push(artistId);
+        }
+      });
+
+      // Add discovered related artists to the pool (they get weight 2)
+      discoveredRelated.forEach(artistId => {
+        if (!artistIdArray.includes(artistId)) {
+          weightedArtistPool.push(artistId);
+          weightedArtistPool.push(artistId); // 2x weight
+        }
+      });
+
+      // Shuffle and select artists (heavily weighted toward liked artists)
+      const artistsPerFetch = 25;
+      const tracksPerArtist = 2;
+      const shuffledPool = [...weightedArtistPool].sort(() => Math.random() - 0.5);
+      const selectedArtistsWithDupes = shuffledPool.slice(0, artistsPerFetch);
+      // Remove duplicates but keep order
+      const selectedArtists = Array.from(new Set(selectedArtistsWithDupes));
+
+      const topLikedCount = Object.keys(artistPreferences).length;
+      console.log(`Smart selection: ${selectedArtists.length} artists (learned from ${topLikedCount} liked artists)`);
 
       // Get just a few top tracks from EACH artist for variety
       for (const artistId of selectedArtists) {
@@ -144,14 +172,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
-      // Try to get related artists, but continue even if it fails
+      // SMART DISCOVERY: Get related artists from the TOP liked artists
       const relatedArtistIds = new Set<string>();
-      for (const artistId of selectedArtists.slice(0, 2)) {
+      const sortedByLikes = Object.entries(artistPreferences)
+        .sort(([, a], [, b]) => b - a)
+        .slice(0, 3)
+        .map(([id]) => id);
+
+      // Discover related artists from user's favorites
+      for (const artistId of sortedByLikes) {
         try {
           const relatedArtists = await spotify.artists.relatedArtists(artistId);
-          relatedArtists.artists.slice(0, 5).forEach(artist => relatedArtistIds.add(artist.id));
+          const newRelated = relatedArtists.artists.slice(0, 5).map(a => a.id);
+          newRelated.forEach(id => relatedArtistIds.add(id));
+          
+          // Save discovered artists to session for future use
+          const currentDiscovered = session?.discoveredRelatedArtists || [];
+          const updatedDiscovered = Array.from(new Set([...currentDiscovered, ...newRelated]));
+          await storage.updateSwipeSession(playlistId, { discoveredRelatedArtists: updatedDiscovered });
+          
+          console.log(`Discovered ${newRelated.length} related artists from liked artist`);
         } catch (err) {
-          // Related Artists API might not work for this app, skip silently
+          // Related Artists API might fail, continue silently
         }
       }
 
@@ -233,7 +275,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/playlists/:playlistId/tracks", async (req, res) => {
     try {
       const { playlistId } = req.params;
-      const { trackId } = req.body;
+      const { trackId, artistIds } = req.body;
 
       if (!trackId) {
         return res.status(400).json({ error: "Missing trackId" });
@@ -243,6 +285,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       const trackUri = `spotify:track:${trackId}`;
       const response = await spotify.playlists.addItemsToPlaylist(playlistId, [trackUri]);
+
+      // Learn from this like: track artist preferences
+      if (artistIds && Array.isArray(artistIds)) {
+        let session = await storage.getSwipeSession(playlistId);
+        
+        // Create session if it doesn't exist
+        if (!session) {
+          session = {
+            playlistId,
+            playlistName: "Playlist",
+            seedArtistIds: [],
+            addedTrackIds: [trackId],
+            rejectedTrackIds: [],
+            currentRecommendations: [],
+            artistPreferences: {},
+            discoveredRelatedArtists: []
+          };
+          await storage.saveSwipeSession(session);
+        }
+        
+        const preferences = session.artistPreferences || {};
+        artistIds.forEach((artistId: string) => {
+          preferences[artistId] = (preferences[artistId] || 0) + 1;
+        });
+        await storage.updateSwipeSession(playlistId, { artistPreferences: preferences });
+        console.log(`✨ Learning: Artist preferences updated (${artistIds.join(', ')} now have ${artistIds.map(id => preferences[id]).join(', ')} likes)`);
+      }
 
       res.json({ success: true, snapshot_id: (response as any)?.snapshot_id });
     } catch (error: any) {
