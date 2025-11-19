@@ -17,7 +17,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).send('Missing authorization code');
       }
 
-      await exchangeCodeForToken(code);
+      await exchangeCodeForToken(req.session, code);
       
       res.redirect('/');
     } catch (error: any) {
@@ -26,13 +26,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/auth/status", async (_req, res) => {
+  app.get("/api/auth/status", async (req, res) => {
     try {
-      if (!isAuthenticated()) {
+      if (!isAuthenticated(req.session)) {
         return res.json({ connected: false });
       }
 
-      const spotify = await getUncachableSpotifyClient();
+      const spotify = await getUncachableSpotifyClient(req.session);
       const user = await spotify.currentUser.profile();
       res.json({ connected: true, user: { name: user.display_name, id: user.id } });
     } catch (error: any) {
@@ -45,10 +45,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/play/:trackId", async (req, res) => {
     try {
       const { trackId } = req.params;
-      const spotify = await getUncachableSpotifyClient();
+      const spotify = await getUncachableSpotifyClient(req.session);
 
       // Start playback of the track on user's active device
-      await spotify.player.startResumePlayback(undefined, undefined, [`spotify:track:${trackId}`]);
+      await spotify.player.startResumePlayback(undefined, {
+        uris: [`spotify:track:${trackId}`]
+      });
       
       res.json({ success: true });
     } catch (error: any) {
@@ -62,7 +64,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/playlists", async (req, res) => {
     try {
-      const spotify = await getUncachableSpotifyClient();
+      const spotify = await getUncachableSpotifyClient(req.session);
       const response = await spotify.currentUser.playlists.playlists(50);
       
       const playlists = response.items.map((p) => ({
@@ -84,7 +86,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/playlists/:playlistId/artists", async (req, res) => {
     try {
       const { playlistId } = req.params;
-      const spotify = await getUncachableSpotifyClient();
+      const spotify = await getUncachableSpotifyClient(req.session);
       
       const playlistTracks = await spotify.playlists.getPlaylistItems(playlistId, undefined, undefined, 50);
       
@@ -129,13 +131,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "No seed artists available" });
       }
 
-      const spotify = await getUncachableSpotifyClient();
+      const spotify = await getUncachableSpotifyClient(req.session);
       
       const allTracks: any[] = [];
       const seenTrackIds = new Set<string>();
 
       // SMART LEARNING: Get user's artist preferences from session
-      const session = await storage.getSwipeSession(playlistId);
+      const sessionId = req.session.id;
+      const session = await storage.getSwipeSession(sessionId, playlistId);
       const artistPreferences = session?.artistPreferences || {};
       const discoveredRelated = session?.discoveredRelatedArtists || [];
 
@@ -176,7 +179,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Track these artists as recently served (keep last 30)
       const updatedRecent = [...selectedArtists, ...Array.from(recentlyServed)].slice(0, 30);
-      await storage.updateSwipeSession(playlistId, { recentlyServedArtists: updatedRecent });
+      await storage.updateSwipeSession(sessionId, playlistId, { recentlyServedArtists: updatedRecent });
 
       const topLikedCount = Object.keys(artistPreferences).length;
       console.log(`Smart selection (offset ${offset}): ${selectedArtists.length} artists (learned from ${topLikedCount} liked artists)`);
@@ -238,14 +241,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         
         relatedResults.forEach(result => {
           if (result.status === 'fulfilled') {
-            result.value.forEach(id => newRelatedIds.add(id));
+            result.value.forEach((id: string) => newRelatedIds.add(id));
           }
         });
 
         if (newRelatedIds.size > 0) {
           const currentDiscovered = session?.discoveredRelatedArtists || [];
           const updatedDiscovered = Array.from(new Set([...currentDiscovered, ...Array.from(newRelatedIds)]));
-          await storage.updateSwipeSession(playlistId, { discoveredRelatedArtists: updatedDiscovered });
+          await storage.updateSwipeSession(sessionId, playlistId, { discoveredRelatedArtists: updatedDiscovered });
           console.log(`Discovered ${newRelatedIds.size} new related artists`);
         }
       }
@@ -315,14 +318,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "Missing trackId" });
       }
 
-      const spotify = await getUncachableSpotifyClient();
+      const spotify = await getUncachableSpotifyClient(req.session);
       
       const trackUri = `spotify:track:${trackId}`;
       const response = await spotify.playlists.addItemsToPlaylist(playlistId, [trackUri]);
 
       // Learn from this like: track artist preferences
       if (artistIds && Array.isArray(artistIds)) {
-        let session = await storage.getSwipeSession(playlistId);
+        const sessionId = req.session.id;
+        let session = await storage.getSwipeSession(sessionId, playlistId);
         
         // Create session if it doesn't exist
         if (!session) {
@@ -337,14 +341,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
             discoveredRelatedArtists: [],
             recentlyServedArtists: []
           };
-          await storage.saveSwipeSession(session);
+          await storage.saveSwipeSession(sessionId, session);
         }
         
         const preferences = session.artistPreferences || {};
         artistIds.forEach((artistId: string) => {
           preferences[artistId] = (preferences[artistId] || 0) + 1;
         });
-        await storage.updateSwipeSession(playlistId, { artistPreferences: preferences });
+        await storage.updateSwipeSession(sessionId, playlistId, { artistPreferences: preferences });
         console.log(`✨ Learning: Artist preferences updated (${artistIds.join(', ')} now have ${artistIds.map(id => preferences[id]).join(', ')} likes)`);
       }
 
@@ -359,7 +363,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { playlistId, trackId } = req.params;
 
-      const spotify = await getUncachableSpotifyClient();
+      const spotify = await getUncachableSpotifyClient(req.session);
       
       const trackUri = `spotify:track:${trackId}`;
       const response = await spotify.playlists.removeItemsFromPlaylist(playlistId, {

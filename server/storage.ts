@@ -1,10 +1,10 @@
 import { SwipeSession } from "@shared/schema";
 
 export interface IStorage {
-  getSwipeSession(playlistId: string): Promise<SwipeSession | undefined>;
-  saveSwipeSession(session: SwipeSession): Promise<void>;
-  updateSwipeSession(playlistId: string, updates: Partial<SwipeSession>): Promise<void>;
-  deleteSwipeSession(playlistId: string): Promise<void>;
+  getSwipeSession(sessionId: string, playlistId: string): Promise<SwipeSession | undefined>;
+  saveSwipeSession(sessionId: string, session: SwipeSession): Promise<void>;
+  updateSwipeSession(sessionId: string, playlistId: string, updates: Partial<SwipeSession>): Promise<void>;
+  deleteSwipeSession(sessionId: string, playlistId: string): Promise<void>;
 }
 
 export class MemStorage implements IStorage {
@@ -14,23 +14,28 @@ export class MemStorage implements IStorage {
     this.sessions = new Map();
   }
 
-  async getSwipeSession(playlistId: string): Promise<SwipeSession | undefined> {
-    return this.sessions.get(playlistId);
+  private getKey(sessionId: string, playlistId: string): string {
+    return `${sessionId}:${playlistId}`;
   }
 
-  async saveSwipeSession(session: SwipeSession): Promise<void> {
-    this.sessions.set(session.playlistId, session);
+  async getSwipeSession(sessionId: string, playlistId: string): Promise<SwipeSession | undefined> {
+    return this.sessions.get(this.getKey(sessionId, playlistId));
   }
 
-  async updateSwipeSession(playlistId: string, updates: Partial<SwipeSession>): Promise<void> {
-    const existing = this.sessions.get(playlistId);
+  async saveSwipeSession(sessionId: string, session: SwipeSession): Promise<void> {
+    this.sessions.set(this.getKey(sessionId, session.playlistId), session);
+  }
+
+  async updateSwipeSession(sessionId: string, playlistId: string, updates: Partial<SwipeSession>): Promise<void> {
+    const key = this.getKey(sessionId, playlistId);
+    const existing = this.sessions.get(key);
     if (existing) {
-      this.sessions.set(playlistId, { ...existing, ...updates });
+      this.sessions.set(key, { ...existing, ...updates });
     }
   }
 
-  async deleteSwipeSession(playlistId: string): Promise<void> {
-    this.sessions.delete(playlistId);
+  async deleteSwipeSession(sessionId: string, playlistId: string): Promise<void> {
+    this.sessions.delete(this.getKey(sessionId, playlistId));
   }
 }
 

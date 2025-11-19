@@ -1,12 +1,37 @@
 import express, { type Request, Response, NextFunction } from "express";
+import session from "express-session";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 
 const app = express();
 
+// Session configuration for multi-user support
+app.use(session({
+  secret: process.env.SESSION_SECRET || 'spotify-swipe-session-secret-' + Math.random(),
+  resave: false,
+  saveUninitialized: false,
+  cookie: {
+    secure: process.env.NODE_ENV === 'production',
+    httpOnly: true,
+    maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
+  }
+}));
+
 declare module 'http' {
   interface IncomingMessage {
     rawBody: unknown
+  }
+}
+
+declare module 'express-session' {
+  interface SessionData {
+    spotifyTokens?: {
+      access_token: string;
+      token_type: string;
+      expires_in: number;
+      refresh_token: string;
+      expires: number;
+    };
   }
 }
 app.use(express.json({

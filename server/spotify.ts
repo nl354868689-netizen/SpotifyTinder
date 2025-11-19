@@ -1,4 +1,5 @@
 import { SpotifyApi, AccessToken } from "@spotify/web-api-ts-sdk";
+import type { SessionData } from "express-session";
 
 const clientId = process.env.SPOTIFY_CLIENT_ID!;
 const clientSecret = process.env.SPOTIFY_CLIENT_SECRET!;
@@ -39,8 +40,7 @@ function getRedirectUri() {
   return 'http://localhost:5000/api/auth/callback';
 }
 
-// In-memory token storage (for demo purposes)
-let userTokens: AccessToken | null = null;
+// Session-based token storage (supports multiple users)
 
 // Generate authorization URL
 export function getAuthorizationUrl(): string {
@@ -71,7 +71,7 @@ export function getAuthorizationUrl(): string {
 }
 
 // Exchange authorization code for access token
-export async function exchangeCodeForToken(code: string): Promise<void> {
+export async function exchangeCodeForToken(session: SessionData, code: string): Promise<void> {
   const redirectUri = getRedirectUri();
   
   const response = await fetch('https://accounts.spotify.com/api/token', {
@@ -95,7 +95,7 @@ export async function exchangeCodeForToken(code: string): Promise<void> {
 
   const data = await response.json();
   
-  userTokens = {
+  session.spotifyTokens = {
     access_token: data.access_token,
     token_type: 'Bearer',
     expires_in: data.expires_in,
@@ -107,8 +107,8 @@ export async function exchangeCodeForToken(code: string): Promise<void> {
 }
 
 // Refresh access token
-async function refreshAccessToken(): Promise<void> {
-  if (!userTokens?.refresh_token) {
+async function refreshAccessToken(session: SessionData): Promise<void> {
+  if (!session.spotifyTokens?.refresh_token) {
     throw new Error('No refresh token available');
   }
 
@@ -120,7 +120,7 @@ async function refreshAccessToken(): Promise<void> {
     },
     body: new URLSearchParams({
       grant_type: 'refresh_token',
-      refresh_token: userTokens.refresh_token
+      refresh_token: session.spotifyTokens.refresh_token
     })
   });
 
@@ -131,36 +131,36 @@ async function refreshAccessToken(): Promise<void> {
 
   const data = await response.json();
   
-  userTokens = {
+  session.spotifyTokens = {
     access_token: data.access_token,
     token_type: 'Bearer',
     expires_in: data.expires_in,
-    refresh_token: data.refresh_token || userTokens.refresh_token,
+    refresh_token: data.refresh_token || session.spotifyTokens.refresh_token,
     expires: Date.now() + (data.expires_in * 1000)
   };
 }
 
 // Check if user is authenticated
-export function isAuthenticated(): boolean {
-  return userTokens !== null;
+export function isAuthenticated(session: SessionData): boolean {
+  return session.spotifyTokens !== undefined;
 }
 
 // Get Spotify client (refreshes token if needed)
-export async function getUncachableSpotifyClient(): Promise<SpotifyApi> {
-  if (!userTokens) {
+export async function getUncachableSpotifyClient(session: SessionData): Promise<SpotifyApi> {
+  if (!session.spotifyTokens) {
     throw new Error('User not authenticated');
   }
 
   // Check if token is expired or about to expire (within 5 minutes)
-  if (userTokens.expires && userTokens.expires < Date.now() + 300000) {
-    await refreshAccessToken();
+  if (session.spotifyTokens.expires && session.spotifyTokens.expires < Date.now() + 300000) {
+    await refreshAccessToken(session);
   }
 
-  const spotify = SpotifyApi.withAccessToken(clientId, userTokens);
+  const spotify = SpotifyApi.withAccessToken(clientId, session.spotifyTokens as AccessToken);
   return spotify;
 }
 
 // Logout (clear tokens)
-export function logout(): void {
-  userTokens = null;
+export function logout(session: SessionData): void {
+  delete session.spotifyTokens;
 }
