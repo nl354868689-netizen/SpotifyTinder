@@ -161,7 +161,7 @@ export default function SwipeView({ playlist, onBack }: SwipeViewProps) {
 
         // Add new artists to the pool (no limit)
         const newArtistIds = currentTrack.artists.map((a) => a.id);
-        const updatedSeeds = [...new Set([...seedArtistIds, ...newArtistIds])];
+        const updatedSeeds = Array.from(new Set([...seedArtistIds, ...newArtistIds]));
         
         setSeedArtistIds(updatedSeeds);
 

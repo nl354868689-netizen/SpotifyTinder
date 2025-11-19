@@ -242,7 +242,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const trackUri = `spotify:track:${trackId}`;
       const response = await spotify.playlists.addItemsToPlaylist(playlistId, [trackUri]);
 
-      res.json({ success: true, snapshot_id: response?.snapshot_id });
+      res.json({ success: true, snapshot_id: (response as any)?.snapshot_id });
     } catch (error: any) {
       console.error("Error adding track to playlist:", error);
       res.status(500).json({ error: error.message || "Failed to add track to playlist" });
@@ -260,7 +260,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         tracks: [{ uri: trackUri }]
       });
 
-      res.json({ success: true, snapshot_id: response?.snapshot_id });
+      res.json({ success: true, snapshot_id: (response as any)?.snapshot_id });
     } catch (error: any) {
       console.error("Error removing track from playlist:", error);
       res.status(500).json({ error: error.message || "Failed to remove track from playlist" });
