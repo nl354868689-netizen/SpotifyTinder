@@ -78,7 +78,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       });
 
-      const uniqueArtistIds = Array.from(artistIds).slice(0, 5);
+      // Return all unique artists, not just first 5
+      const uniqueArtistIds = Array.from(artistIds);
+      
+      console.log(`Found ${uniqueArtistIds.length} unique artists in playlist`);
       
       res.json({ artistIds: uniqueArtistIds });
     } catch (error: any) {
@@ -112,8 +115,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const allTracks: any[] = [];
       const seenTrackIds = new Set<string>();
 
-      // Get top tracks from seed artists (try to get tracks with previews)
-      for (const artistId of artistIdArray.slice(0, 3)) {
+      // Rotate through artists based on offset for variety
+      const rotationIndex = offset % Math.max(artistIdArray.length - 2, 1);
+      const selectedArtists = [
+        ...artistIdArray.slice(rotationIndex, rotationIndex + 3),
+        ...artistIdArray.slice(0, Math.max(0, 3 - (artistIdArray.length - rotationIndex)))
+      ].slice(0, 5);
+
+      console.log(`Using artists at rotation ${rotationIndex}:`, selectedArtists.slice(0, 3).join(', '));
+
+      // Get top tracks from selected artists
+      for (const artistId of selectedArtists) {
         try {
           const topTracks = await spotify.artists.topTracks(artistId, 'US');
           topTracks.tracks.forEach((track: any) => {
@@ -132,27 +144,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
-      // Get related artists and their top tracks
-      for (const artistId of artistIdArray.slice(0, 2)) {
+      // Try to get related artists, but continue even if it fails
+      const relatedArtistIds = new Set<string>();
+      for (const artistId of selectedArtists.slice(0, 2)) {
         try {
           const relatedArtists = await spotify.artists.relatedArtists(artistId);
-          
-          for (const relatedArtist of relatedArtists.artists.slice(0, 3)) {
-            const topTracks = await spotify.artists.topTracks(relatedArtist.id, 'US');
-            topTracks.tracks.forEach((track: any) => {
-              if (!seenTrackIds.has(track.id)) {
-                seenTrackIds.add(track.id);
-                // Prioritize tracks with preview URLs
-                if (track.preview_url) {
-                  allTracks.unshift(track); // Add to front
-                } else {
-                  allTracks.push(track); // Add to back
-                }
-              }
-            });
-          }
+          relatedArtists.artists.slice(0, 5).forEach(artist => relatedArtistIds.add(artist.id));
         } catch (err) {
-          console.error(`Failed to get related artists for ${artistId}:`, err);
+          // Related Artists API might not work for this app, skip silently
+        }
+      }
+
+      // Get tracks from related artists if available
+      for (const relatedArtistId of Array.from(relatedArtistIds).slice(0, 3)) {
+        try {
+          const topTracks = await spotify.artists.topTracks(relatedArtistId, 'US');
+          topTracks.tracks.forEach((track: any) => {
+            if (!seenTrackIds.has(track.id)) {
+              seenTrackIds.add(track.id);
+              if (track.preview_url) {
+                allTracks.unshift(track);
+              } else {
+                allTracks.push(track);
+              }
+            }
+          });
+        } catch (err) {
+          // Continue even if one artist fails
         }
       }
 
