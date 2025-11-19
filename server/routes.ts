@@ -112,14 +112,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const allTracks: any[] = [];
       const seenTrackIds = new Set<string>();
 
-      // Get top tracks from seed artists
+      // Get top tracks from seed artists (try to get tracks with previews)
       for (const artistId of artistIdArray.slice(0, 3)) {
         try {
           const topTracks = await spotify.artists.topTracks(artistId, 'US');
           topTracks.tracks.forEach((track: any) => {
             if (!seenTrackIds.has(track.id)) {
               seenTrackIds.add(track.id);
-              allTracks.push(track);
+              // Prioritize tracks with preview URLs
+              if (track.preview_url) {
+                allTracks.unshift(track); // Add to front
+              } else {
+                allTracks.push(track); // Add to back
+              }
             }
           });
         } catch (err) {
@@ -137,7 +142,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
             topTracks.tracks.forEach((track: any) => {
               if (!seenTrackIds.has(track.id)) {
                 seenTrackIds.add(track.id);
-                allTracks.push(track);
+                // Prioritize tracks with preview URLs
+                if (track.preview_url) {
+                  allTracks.unshift(track); // Add to front
+                } else {
+                  allTracks.push(track); // Add to back
+                }
               }
             });
           }
@@ -182,10 +192,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return true;
       });
 
-      // Shuffle tracks for variety
-      tracks = tracks.sort(() => Math.random() - 0.5);
+      // Separate tracks with and without previews
+      const tracksWithPreviews = tracks.filter(t => t.preview_url);
+      const tracksWithoutPreviews = tracks.filter(t => !t.preview_url);
 
-      res.json({ tracks: tracks.slice(0, 50) });
+      // Shuffle each group
+      const shuffledWithPreviews = tracksWithPreviews.sort(() => Math.random() - 0.5);
+      const shuffledWithoutPreviews = tracksWithoutPreviews.sort(() => Math.random() - 0.5);
+
+      // Prioritize tracks with previews
+      const finalTracks = [...shuffledWithPreviews, ...shuffledWithoutPreviews].slice(0, 50);
+
+      console.log(`Returning ${finalTracks.length} tracks (${tracksWithPreviews.length} with previews, ${tracksWithoutPreviews.length} without)`);
+
+      res.json({ tracks: finalTracks });
     } catch (error: any) {
       console.error("Error fetching recommendations:", error);
       res.status(500).json({ error: error.message || "Failed to fetch recommendations" });
