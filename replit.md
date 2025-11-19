@@ -12,7 +12,7 @@ SwipeTune integrates with Spotify using Replit's Spotify connector to provide pe
 - **Spotify Authentication**: Seamless authentication using Replit Spotify connector
 - **Playlist Selection**: Browse and select from user's Spotify playlists
 - **Swipe Interface**: Tinder-style card swipes with smooth animations (framer-motion)
-- **Smart Recommendations**: Artist-seeded recommendations that evolve based on liked songs
+- **Smart Discovery**: Finds music from playlist artists and their related artists that evolves as you like songs
 - **Track Filtering**: Never shows the same liked or rejected song twice in a session
 - **Progress Tracking**: Visual indicator showing songs added to playlist
 - **Onboarding**: First-time user tutorial explaining swipe gestures
@@ -46,15 +46,15 @@ SwipeTune integrates with Spotify using Replit's Spotify connector to provide pe
   - `GET /api/auth/status`: Check Spotify connection status
   - `GET /api/playlists`: Fetch user's Spotify playlists
   - `GET /api/playlists/:id/artists`: Extract artist IDs from playlist
-  - `GET /api/recommendations`: Get song recommendations with filter support (genre, popularity, year)
+  - `GET /api/recommendations`: Get song discoveries using artist top tracks and related artists (supports popularity, year filters)
   - `POST /api/playlists/:id/tracks`: Add track to playlist
   - `DELETE /api/playlists/:playlistId/tracks/:trackId`: Remove track from playlist (undo)
 
 - **Spotify Integration**:
   - Uses `@spotify/web-api-ts-sdk`
-  - Replit connector handles OAuth and token refresh
-  - Varies recommendation parameters (energy, danceability, popularity) for diversity
-  - Supports genre seeds, popularity range, and release year filtering
+  - Direct OAuth 2.0 implementation with automatic token refresh
+  - Discovery system uses Artist Top Tracks and Related Artists APIs
+  - Supports popularity range and release year filtering
 
 ### State Management
 - React Query for API calls and caching

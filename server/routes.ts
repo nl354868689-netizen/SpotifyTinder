@@ -96,51 +96,61 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const maxPopularity = parseInt(req.query.maxPopularity as string) || 100;
       const minYear = req.query.minYear ? parseInt(req.query.minYear as string) : null;
       const maxYear = req.query.maxYear ? parseInt(req.query.maxYear as string) : null;
-      const genres = req.query.genres ? (req.query.genres as string).split(',') : [];
       
       if (!playlistId || !seedArtistIds) {
         return res.status(400).json({ error: "Missing required query parameters" });
       }
 
-      const artistIdArray = seedArtistIds.split(',').slice(0, 5);
+      const artistIdArray = seedArtistIds.split(',').filter(id => id.length > 0);
       
+      if (artistIdArray.length === 0) {
+        return res.status(400).json({ error: "No seed artists available" });
+      }
+
       const spotify = await getUncachableSpotifyClient();
       
-      const targetEnergy = 0.3 + (offset % 7) * 0.1;
-      const targetDanceability = 0.3 + ((offset + 2) % 7) * 0.1;
-      
-      // Ensure we have at least one seed
-      if (artistIdArray.length === 0 && genres.length === 0) {
-        return res.status(400).json({ error: "No seeds available for recommendations" });
+      const allTracks: any[] = [];
+      const seenTrackIds = new Set<string>();
+
+      // Get top tracks from seed artists
+      for (const artistId of artistIdArray.slice(0, 3)) {
+        try {
+          const topTracks = await spotify.artists.topTracks(artistId, 'US');
+          topTracks.tracks.forEach((track: any) => {
+            if (!seenTrackIds.has(track.id)) {
+              seenTrackIds.add(track.id);
+              allTracks.push(track);
+            }
+          });
+        } catch (err) {
+          console.error(`Failed to get top tracks for artist ${artistId}:`, err);
+        }
       }
 
-      const seedArtists = genres.length === 0 ? artistIdArray : artistIdArray.slice(0, 5 - genres.length);
-      const seedGenres = genres.slice(0, 5);
-
-      const recommendationParams: any = {
-        limit: 50,
-        min_popularity: minPopularity,
-        max_popularity: maxPopularity,
-        target_energy: targetEnergy,
-        target_danceability: targetDanceability,
-      };
-
-      if (seedArtists.length > 0) {
-        recommendationParams.seed_artists = seedArtists;
+      // Get related artists and their top tracks
+      for (const artistId of artistIdArray.slice(0, 2)) {
+        try {
+          const relatedArtists = await spotify.artists.relatedArtists(artistId);
+          
+          for (const relatedArtist of relatedArtists.artists.slice(0, 3)) {
+            const topTracks = await spotify.artists.topTracks(relatedArtist.id, 'US');
+            topTracks.tracks.forEach((track: any) => {
+              if (!seenTrackIds.has(track.id)) {
+                seenTrackIds.add(track.id);
+                allTracks.push(track);
+              }
+            });
+          }
+        } catch (err) {
+          console.error(`Failed to get related artists for ${artistId}:`, err);
+        }
       }
 
-      if (seedGenres.length > 0) {
-        recommendationParams.seed_genres = seedGenres;
-      }
-
-      console.log('Fetching recommendations with params:', recommendationParams);
-
-      const recommendations = await spotify.recommendations.get(recommendationParams);
-
-      let tracks = recommendations.tracks.map((track) => ({
+      // Map tracks to our format
+      let tracks = allTracks.map((track) => ({
         id: track.id,
         name: track.name,
-        artists: track.artists.map((a) => ({ id: a.id, name: a.name })),
+        artists: track.artists.map((a: any) => ({ id: a.id, name: a.name })),
         album: {
           id: track.album.id,
           name: track.album.name,
@@ -150,24 +160,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
         preview_url: track.preview_url,
         uri: track.uri,
         duration_ms: track.duration_ms,
+        popularity: track.popularity,
       }));
 
-      if (minYear !== null || maxYear !== null) {
-        tracks = tracks.filter((track) => {
+      // Apply filters
+      tracks = tracks.filter((track) => {
+        if (track.popularity < minPopularity || track.popularity > maxPopularity) {
+          return false;
+        }
+
+        if (minYear !== null || maxYear !== null) {
           const releaseYear = track.album.release_date 
             ? parseInt(track.album.release_date.split('-')[0]) 
             : null;
           
           if (!releaseYear) return false;
-          
           if (minYear && releaseYear < minYear) return false;
           if (maxYear && releaseYear > maxYear) return false;
-          
-          return true;
-        });
-      }
+        }
 
-      res.json({ tracks });
+        return true;
+      });
+
+      // Shuffle tracks for variety
+      tracks = tracks.sort(() => Math.random() - 0.5);
+
+      res.json({ tracks: tracks.slice(0, 50) });
     } catch (error: any) {
       console.error("Error fetching recommendations:", error);
       res.status(500).json({ error: error.message || "Failed to fetch recommendations" });
