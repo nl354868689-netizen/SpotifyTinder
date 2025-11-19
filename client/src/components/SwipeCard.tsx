@@ -1,5 +1,5 @@
 import { motion, useMotionValue, useTransform, PanInfo } from "framer-motion";
-import { Music, Play, Pause, X, Heart, Volume2, VolumeX } from "lucide-react";
+import { Music, X, Heart, Play, Pause } from "lucide-react";
 import { SpotifyTrack } from "@shared/schema";
 import { useState, useRef, useEffect } from "react";
 import { apiRequest } from "@/lib/queryClient";
@@ -13,8 +13,8 @@ interface SwipeCardProps {
 }
 
 export function SwipeCard({ track, onSwipe, style, isTop = false }: SwipeCardProps) {
-  const [isPlaying, setIsPlaying] = useState(false);
   const [exitX, setExitX] = useState(0);
+  const [isPlayingPreview, setIsPlayingPreview] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const prevIsTopRef = useRef(false);
   const prevTrackIdRef = useRef(track.id);
@@ -57,16 +57,16 @@ export function SwipeCard({ track, onSwipe, style, isTop = false }: SwipeCardPro
             return;
           }
           
-          console.error("Failed to auto-play on Spotify:", error);
-          // Only fall back to preview if this card is still active
+          // Silently fall back to preview if this card is still active (no error toast for auto-play)
           if (isActive && track.preview_url && !audioRef.current) {
             const audio = new Audio(track.preview_url);
             audioRef.current = audio;
-            audio.play().catch(() => {
-              setIsPlaying(false);
+            audio.play().then(() => {
+              setIsPlayingPreview(true);
+            }).catch(() => {
+              // Preview auto-play failed, ignore silently
             });
-            setIsPlaying(true);
-            audio.onended = () => setIsPlaying(false);
+            audio.onended = () => setIsPlayingPreview(false);
           }
         });
     }
@@ -81,7 +81,7 @@ export function SwipeCard({ track, onSwipe, style, isTop = false }: SwipeCardPro
       if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current = null;
-        setIsPlaying(false);
+        setIsPlayingPreview(false);
       }
     };
   }, [isTop, track.id, track.preview_url]);
@@ -107,50 +107,31 @@ export function SwipeCard({ track, onSwipe, style, isTop = false }: SwipeCardPro
     }
   };
 
-  const playOnSpotify = async () => {
-    try {
-      // Play full track on user's Spotify device
-      await apiRequest("POST", `/api/play/${track.id}`);
-      
-      toast({
-        title: "Playing on Spotify",
-        description: `Now playing: ${track.name}`,
-      });
-    } catch (error: any) {
-      console.error("Failed to play on Spotify:", error);
-      
-      // Fallback to preview if available
-      if (track.preview_url) {
-        togglePreview();
-      } else {
-        toast({
-          title: "Playback failed",
-          description: error.message || "Make sure you have Spotify open and Premium account",
-          variant: "destructive"
-        });
-      }
-    }
-  };
-
   const togglePreview = () => {
     if (!track.preview_url) return;
 
     if (audioRef.current) {
-      if (isPlaying) {
+      // Audio already loaded, just toggle play/pause
+      if (isPlayingPreview) {
         audioRef.current.pause();
-        setIsPlaying(false);
+        setIsPlayingPreview(false);
       } else {
         audioRef.current.play();
-        setIsPlaying(true);
+        setIsPlayingPreview(true);
       }
     } else {
+      // Create and play audio for the first time
       const audio = new Audio(track.preview_url);
       audioRef.current = audio;
-      audio.play();
-      setIsPlaying(true);
-      audio.onended = () => setIsPlaying(false);
+      audio.play().then(() => {
+        setIsPlayingPreview(true);
+      }).catch(() => {
+        // Preview play failed silently
+      });
+      audio.onended = () => setIsPlayingPreview(false);
     }
   };
+
 
   return (
     <motion.div
@@ -212,14 +193,23 @@ export function SwipeCard({ track, onSwipe, style, isTop = false }: SwipeCardPro
           </p>
         </div>
 
-        <button
-          onClick={playOnSpotify}
-          className="absolute bottom-6 right-6 w-12 h-12 rounded-full bg-primary hover-elevate active-elevate-2 flex items-center justify-center transition-all shadow-lg"
-          data-testid="button-play-spotify"
-          title="Play on Spotify"
-        >
-          <Play className="w-6 h-6 text-primary-foreground" fill="currentColor" />
-        </button>
+        {track.preview_url && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              togglePreview();
+            }}
+            className="absolute bottom-6 right-6 w-12 h-12 rounded-full bg-black/60 backdrop-blur-sm hover-elevate active-elevate-2 flex items-center justify-center transition-all shadow-lg border border-white/20 z-10"
+            data-testid="button-preview-toggle"
+            title={isPlayingPreview ? "Pause preview" : "Play preview"}
+          >
+            {isPlayingPreview ? (
+              <Pause className="w-5 h-5 text-white" fill="white" />
+            ) : (
+              <Play className="w-5 h-5 text-white ml-0.5" fill="white" />
+            )}
+          </button>
+        )}
       </div>
     </motion.div>
   );
