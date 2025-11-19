@@ -159,7 +159,14 @@ shared/
 
 ## Session Data
 
-Tracked per playlist session (in-memory):
+### User Sessions
+Each visitor gets a unique session (managed by express-session) that stores:
+- Spotify OAuth tokens (access token, refresh token, expiry)
+- Session ID (used to isolate swipe session data)
+- Session expires after 7 days or on browser close
+
+### Swipe Session Data
+Tracked per user + playlist combination (in-memory, keyed by `sessionId:playlistId`):
 - `seedArtistIds`: Initial artist seeds from playlist
 - `addedTrackIds`: All tracks added to playlist (prevents re-showing)
 - `rejectedTrackIds`: All tracks swiped left (prevents re-showing)
@@ -180,6 +187,14 @@ The app has been tested for:
 ## Recent Changes
 
 ### November 19, 2025 (Latest)
+- **Multi-User Session Support**: Complete rewrite from single-user to multi-user architecture
+  - Added express-session middleware for session-based authentication
+  - Each visitor gets their own isolated session with separate Spotify tokens
+  - Swipe session data (liked/rejected tracks, artist preferences) now scoped per user session
+  - Sessions expire after 7 days or on browser close
+  - **Note**: Sessions are stored in-memory and reset on server restart (users simply re-authenticate)
+  - **Shareable**: App link can now be shared - each person connects with their own Spotify account
+
 - **Production OAuth Fix**: Fixed OAuth redirect URI for published deployments
   - Updated `getRedirectUri()` to use correct Replit environment variables (`REPLIT_DEPLOYMENT` and `REPLIT_DOMAINS`)
   - Added robust validation: filters empty domains, strips protocol prefixes, fails fast on misconfiguration
