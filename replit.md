@@ -195,6 +195,22 @@ The app has been tested for:
   - **Note**: Sessions are stored in-memory and reset on server restart (users simply re-authenticate)
   - **Shareable**: App link can now be shared - each person connects with their own Spotify account
 
+- **Session Persistence Fix**: Fixed OAuth authentication loop caused by session cookie issues
+  - Added `app.set('trust proxy', 1)` to enable secure cookies behind Replit's proxy
+  - Configured `sameSite: 'none'` for production OAuth redirects across domains
+  - Sessions now persist correctly after Spotify OAuth callback
+  - Users no longer get stuck in authentication loop
+
+- **Playback API Fix**: Fixed Spotify playback control to work correctly
+  - Corrected `startResumePlayback` API call to use positional parameters instead of object
+  - Added authentication guard to prevent playback calls when not logged in
+  - Implemented proper HTTP status codes (401/403/404) for different error scenarios
+  - Enhanced error messages with specific guidance:
+    - 403: "Spotify Premium Required" 
+    - 404: "No Active Device" - open Spotify app first
+    - 401: "Not authenticated" - connect Spotify account
+  - Added detailed error logging for diagnostics
+
 - **Production OAuth Fix**: Fixed OAuth redirect URI for published deployments
   - Updated `getRedirectUri()` to use correct Replit environment variables (`REPLIT_DEPLOYMENT` and `REPLIT_DOMAINS`)
   - Added robust validation: filters empty domains, strips protocol prefixes, fails fast on misconfiguration
