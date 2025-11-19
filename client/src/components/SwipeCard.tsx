@@ -2,6 +2,8 @@ import { motion, useMotionValue, useTransform, PanInfo } from "framer-motion";
 import { Music, Play, Pause, X, Heart, Volume2, VolumeX } from "lucide-react";
 import { SpotifyTrack } from "@shared/schema";
 import { useState, useRef, useEffect } from "react";
+import { apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
 interface SwipeCardProps {
   track: SpotifyTrack;
@@ -14,6 +16,7 @@ export function SwipeCard({ track, onSwipe, style, isTop = false }: SwipeCardPro
   const [isPlaying, setIsPlaying] = useState(false);
   const [exitX, setExitX] = useState(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const { toast } = useToast();
 
   // Auto-play when card becomes top card
   useEffect(() => {
@@ -59,7 +62,32 @@ export function SwipeCard({ track, onSwipe, style, isTop = false }: SwipeCardPro
     }
   };
 
-  const togglePlayPreview = () => {
+  const playOnSpotify = async () => {
+    try {
+      // Play full track on user's Spotify device
+      await apiRequest("POST", `/api/play/${track.id}`);
+      
+      toast({
+        title: "Playing on Spotify",
+        description: `Now playing: ${track.name}`,
+      });
+    } catch (error: any) {
+      console.error("Failed to play on Spotify:", error);
+      
+      // Fallback to preview if available
+      if (track.preview_url) {
+        togglePreview();
+      } else {
+        toast({
+          title: "Playback failed",
+          description: error.message || "Make sure you have Spotify open and Premium account",
+          variant: "destructive"
+        });
+      }
+    }
+  };
+
+  const togglePreview = () => {
     if (!track.preview_url) return;
 
     if (audioRef.current) {
@@ -139,24 +167,14 @@ export function SwipeCard({ track, onSwipe, style, isTop = false }: SwipeCardPro
           </p>
         </div>
 
-        {track.preview_url ? (
-          <button
-            onClick={togglePlayPreview}
-            className="absolute bottom-6 right-6 w-12 h-12 rounded-full bg-white/20 backdrop-blur-md hover-elevate active-elevate-2 flex items-center justify-center transition-all"
-            data-testid="button-preview-toggle"
-          >
-            {isPlaying ? (
-              <Pause className="w-6 h-6 text-white" fill="white" />
-            ) : (
-              <Play className="w-6 h-6 text-white" fill="white" />
-            )}
-          </button>
-        ) : (
-          <div className="absolute bottom-6 right-6 px-3 py-2 rounded-full bg-white/10 backdrop-blur-md flex items-center gap-2">
-            <VolumeX className="w-4 h-4 text-white/60" />
-            <span className="text-xs text-white/60">No preview</span>
-          </div>
-        )}
+        <button
+          onClick={playOnSpotify}
+          className="absolute bottom-6 right-6 w-12 h-12 rounded-full bg-primary hover-elevate active-elevate-2 flex items-center justify-center transition-all shadow-lg"
+          data-testid="button-play-spotify"
+          title="Play on Spotify"
+        >
+          <Play className="w-6 h-6 text-primary-foreground" fill="currentColor" />
+        </button>
       </div>
     </motion.div>
   );

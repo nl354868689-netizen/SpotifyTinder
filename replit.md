@@ -18,6 +18,7 @@ SwipeTune integrates with Spotify using Replit's Spotify connector to provide pe
 - **Onboarding**: First-time user tutorial explaining swipe gestures
 
 ### Extended Features
+- **Spotify Playback**: Click play button to play full songs on user's Spotify device (requires Spotify Premium)
 - **Undo Functionality**: Undo button that restores the last swiped card and removes it from Spotify playlist if applicable
 - **Swipe History View**: Dedicated page showing all liked and rejected songs with album art, organized in tabs
 - **Advanced Filtering**: Filter recommendations by genre (multi-select), popularity range (0-100), and release date range
