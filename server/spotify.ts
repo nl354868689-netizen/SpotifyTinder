@@ -1,58 +1,138 @@
-import { SpotifyApi } from "@spotify/web-api-ts-sdk";
+import { SpotifyApi, AccessToken } from "@spotify/web-api-ts-sdk";
 
-let connectionSettings: any;
+const clientId = process.env.SPOTIFY_CLIENT_ID!;
+const clientSecret = process.env.SPOTIFY_CLIENT_SECRET!;
 
-async function getAccessToken() {
-  if (connectionSettings && connectionSettings.settings.expires_at && new Date(connectionSettings.settings.expires_at).getTime() > Date.now()) {
-    return connectionSettings.settings.access_token;
+// Get redirect URI based on environment
+function getRedirectUri() {
+  const replitDevDomain = process.env.REPLIT_DEV_DOMAIN;
+  if (replitDevDomain) {
+    return `https://${replitDevDomain}/api/auth/callback`;
   }
-  
-  const hostname = process.env.REPLIT_CONNECTORS_HOSTNAME;
-  const xReplitToken = process.env.REPL_IDENTITY 
-    ? 'repl ' + process.env.REPL_IDENTITY 
-    : process.env.WEB_REPL_RENEWAL 
-    ? 'depl ' + process.env.WEB_REPL_RENEWAL 
-    : null;
-
-  if (!xReplitToken) {
-    throw new Error('X_REPLIT_TOKEN not found for repl/depl');
-  }
-
-  connectionSettings = await fetch(
-    'https://' + hostname + '/api/v2/connection?include_secrets=true&connector_names=spotify',
-    {
-      headers: {
-        'Accept': 'application/json',
-        'X_REPLIT_TOKEN': xReplitToken
-      }
-    }
-  ).then(res => res.json()).then(data => data.items?.[0]);
-  
-  const refreshToken = connectionSettings?.settings?.oauth?.credentials?.refresh_token;
-  const accessToken = connectionSettings?.settings?.access_token || connectionSettings.settings?.oauth?.credentials?.access_token;
-  const clientId = connectionSettings?.settings?.oauth?.credentials?.client_id;
-  const expiresIn = connectionSettings.settings?.oauth?.credentials?.expires_in;
-  
-  console.log('DEBUG - Spotify Client ID from connector:', clientId);
-  console.log('DEBUG - Has access token:', !!accessToken);
-  console.log('DEBUG - Has refresh token:', !!refreshToken);
-  
-  if (!connectionSettings || (!accessToken || !clientId || !refreshToken)) {
-    throw new Error('Spotify not connected');
-  }
-  
-  return {accessToken, clientId, refreshToken, expiresIn};
+  return 'http://localhost:5000/api/auth/callback';
 }
 
-export async function getUncachableSpotifyClient() {
-  const {accessToken, clientId, refreshToken, expiresIn} = await getAccessToken();
+// In-memory token storage (for demo purposes)
+let userTokens: AccessToken | null = null;
 
-  const spotify = SpotifyApi.withAccessToken(clientId, {
-    access_token: accessToken,
-    token_type: "Bearer",
-    expires_in: expiresIn || 3600,
-    refresh_token: refreshToken,
+// Generate authorization URL
+export function getAuthorizationUrl(): string {
+  const redirectUri = getRedirectUri();
+  const scopes = [
+    'playlist-read-private',
+    'playlist-read-collaborative',
+    'playlist-modify-private',
+    'playlist-modify-public',
+    'user-read-email',
+    'user-read-private',
+    'user-library-read',
+    'user-library-modify',
+    'user-read-playback-state',
+    'user-read-currently-playing',
+    'user-read-recently-played',
+    'user-top-read'
+  ].join(' ');
+
+  const authUrl = `https://accounts.spotify.com/authorize?` +
+    `client_id=${clientId}&` +
+    `response_type=code&` +
+    `redirect_uri=${encodeURIComponent(redirectUri)}&` +
+    `scope=${encodeURIComponent(scopes)}`;
+
+  return authUrl;
+}
+
+// Exchange authorization code for access token
+export async function exchangeCodeForToken(code: string): Promise<void> {
+  const redirectUri = getRedirectUri();
+  
+  const response = await fetch('https://accounts.spotify.com/api/token', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      'Authorization': 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64')
+    },
+    body: new URLSearchParams({
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: redirectUri
+    })
   });
 
+  if (!response.ok) {
+    const error = await response.text();
+    console.error('Token exchange failed:', error);
+    throw new Error(`Failed to exchange code for token: ${error}`);
+  }
+
+  const data = await response.json();
+  
+  userTokens = {
+    access_token: data.access_token,
+    token_type: 'Bearer',
+    expires_in: data.expires_in,
+    refresh_token: data.refresh_token,
+    expires: Date.now() + (data.expires_in * 1000)
+  };
+  
+  console.log('Successfully authenticated with Spotify');
+}
+
+// Refresh access token
+async function refreshAccessToken(): Promise<void> {
+  if (!userTokens?.refresh_token) {
+    throw new Error('No refresh token available');
+  }
+
+  const response = await fetch('https://accounts.spotify.com/api/token', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      'Authorization': 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64')
+    },
+    body: new URLSearchParams({
+      grant_type: 'refresh_token',
+      refresh_token: userTokens.refresh_token
+    })
+  });
+
+  if (!response.ok) {
+    const error = await response.text();
+    throw new Error(`Failed to refresh token: ${error}`);
+  }
+
+  const data = await response.json();
+  
+  userTokens = {
+    access_token: data.access_token,
+    token_type: 'Bearer',
+    expires_in: data.expires_in,
+    refresh_token: data.refresh_token || userTokens.refresh_token,
+    expires: Date.now() + (data.expires_in * 1000)
+  };
+}
+
+// Check if user is authenticated
+export function isAuthenticated(): boolean {
+  return userTokens !== null;
+}
+
+// Get Spotify client (refreshes token if needed)
+export async function getUncachableSpotifyClient(): Promise<SpotifyApi> {
+  if (!userTokens) {
+    throw new Error('User not authenticated');
+  }
+
+  // Check if token is expired or about to expire (within 5 minutes)
+  if (userTokens.expires && userTokens.expires < Date.now() + 300000) {
+    await refreshAccessToken();
+  }
+
+  const spotify = SpotifyApi.withAccessToken(clientId, userTokens);
   return spotify;
+}
+
+// Logout (clear tokens)
+export function logout(): void {
+  userTokens = null;
 }

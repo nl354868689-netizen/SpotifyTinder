@@ -1,11 +1,37 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { getUncachableSpotifyClient } from "./spotify";
+import { getUncachableSpotifyClient, getAuthorizationUrl, exchangeCodeForToken, isAuthenticated } from "./spotify";
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  app.get("/api/auth/login", (_req, res) => {
+    const authUrl = getAuthorizationUrl();
+    res.json({ authUrl });
+  });
+
+  app.get("/api/auth/callback", async (req, res) => {
+    try {
+      const code = req.query.code as string;
+      
+      if (!code) {
+        return res.status(400).send('Missing authorization code');
+      }
+
+      await exchangeCodeForToken(code);
+      
+      res.redirect('/');
+    } catch (error: any) {
+      console.error("OAuth callback error:", error);
+      res.status(500).send(`Authentication failed: ${error.message}`);
+    }
+  });
+
   app.get("/api/auth/status", async (_req, res) => {
     try {
+      if (!isAuthenticated()) {
+        return res.json({ connected: false });
+      }
+
       const spotify = await getUncachableSpotifyClient();
       const user = await spotify.currentUser.profile();
       res.json({ connected: true, user: { name: user.display_name, id: user.id } });
@@ -25,7 +51,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         name: p.name,
         description: p.description,
         images: p.images,
-        tracks: { total: p.tracks.total },
+        tracks: { total: p.tracks?.total || 0 },
         uri: p.uri,
       }));
 
@@ -149,7 +175,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const trackUri = `spotify:track:${trackId}`;
       const response = await spotify.playlists.addItemsToPlaylist(playlistId, [trackUri]);
 
-      res.json({ success: true, snapshot_id: response.snapshot_id });
+      res.json({ success: true, snapshot_id: response?.snapshot_id });
     } catch (error: any) {
       console.error("Error adding track to playlist:", error);
       res.status(500).json({ error: error.message || "Failed to add track to playlist" });
@@ -167,7 +193,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         tracks: [{ uri: trackUri }]
       });
 
-      res.json({ success: true, snapshot_id: response.snapshot_id });
+      res.json({ success: true, snapshot_id: response?.snapshot_id });
     } catch (error: any) {
       console.error("Error removing track from playlist:", error);
       res.status(500).json({ error: error.message || "Failed to remove track from playlist" });

@@ -21,29 +21,41 @@ export default function SpotifyConnect() {
     );
   }
 
+  const handleConnect = async () => {
+    try {
+      const response = await fetch('/api/auth/login');
+      const { authUrl } = await response.json();
+      window.location.href = authUrl;
+    } catch (err) {
+      console.error('Failed to get auth URL:', err);
+    }
+  };
+
   if (error || !data?.connected) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-spotify-black via-background to-spotify-black flex items-center justify-center px-6">
         <div className="text-center max-w-md">
-          <div className="w-24 h-24 rounded-full bg-destructive/10 flex items-center justify-center mx-auto mb-6">
-            <AlertCircle className="w-12 h-12 text-destructive" />
+          <div className="w-24 h-24 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-6">
+            <Music className="w-12 h-12 text-primary" />
           </div>
           <h1 className="text-3xl font-bold mb-4" data-testid="text-error-title">
-            Spotify Connection Required
+            Connect to Spotify
           </h1>
           <p className="text-muted-foreground mb-8">
-            {data?.error || "Unable to connect to Spotify. Please ensure the Spotify integration is properly configured in your Replit project."}
+            Sign in with your Spotify account to start discovering new music for your playlists.
           </p>
           <Button
-            onClick={() => refetch()}
-            className="hover-elevate active-elevate-2"
-            data-testid="button-retry-connection"
+            onClick={handleConnect}
+            className="bg-primary hover-elevate active-elevate-2 text-primary-foreground"
+            data-testid="button-connect-spotify"
           >
-            Retry Connection
+            Connect with Spotify
           </Button>
-          <p className="text-sm text-muted-foreground mt-6">
-            Need help? Check the Replit Secrets tab and ensure Spotify is connected.
-          </p>
+          {data?.error && (
+            <p className="text-sm text-destructive mt-6">
+              {data.error}
+            </p>
+          )}
         </div>
       </div>
     );

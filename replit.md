@@ -95,7 +95,7 @@ The Spotify Recommendations API has inherent limitations:
 ## Development
 
 ### Prerequisites
-- Spotify connector must be authorized in Replit
+- Spotify Developer app with Client ID and Secret stored in Replit Secrets
 - Node.js 20+
 
 ### Running Locally
@@ -105,8 +105,16 @@ npm run dev
 This starts both Express server (backend) and Vite dev server (frontend) on port 5000.
 
 ### Environment
-- All Spotify credentials handled by Replit connector
-- No manual API key configuration needed
+- `SPOTIFY_CLIENT_ID`: Your Spotify app's Client ID (stored in Replit Secrets)
+- `SPOTIFY_CLIENT_SECRET`: Your Spotify app's Client Secret (stored in Replit Secrets)
+- OAuth redirect URI must be configured in Spotify Developer Dashboard
+
+### Spotify App Setup
+1. Create a Spotify app at https://developer.spotify.com/dashboard
+2. Add your Spotify account email to User Management (required for Development Mode)
+3. Add the OAuth redirect URI to your app settings:
+   - Format: `https://<your-replit-domain>/api/auth/callback`
+4. Store Client ID and Secret in Replit Secrets
 
 ## Tech Stack
 
@@ -115,7 +123,7 @@ This starts both Express server (backend) and Vite dev server (frontend) on port
 - **API**: Spotify Web API SDK
 - **State**: TanStack Query (React Query v5)
 - **Build**: Vite
-- **Auth**: Replit Spotify Connector
+- **Auth**: Direct Spotify OAuth 2.0 with Authorization Code Flow
 
 ## File Structure
 ```
@@ -166,6 +174,11 @@ The app has been tested for:
 
 ## Recent Changes
 
+### November 19, 2025
+- **Direct OAuth Implementation**: Migrated from Replit connector to direct Spotify OAuth 2.0
+- Uses custom credentials stored in Replit Secrets for full control
+- Implements authorization code flow with automatic token refresh
+
 ### November 14, 2025
 - **Undo Functionality**: Added undo button to restore last swiped card and remove from Spotify playlist
 - **Swipe History View**: Created history page with liked/rejected song tabs and album art display
@@ -184,19 +197,21 @@ The app has been tested for:
 ## Known Issues
 
 ### Spotify OAuth Configuration
-If you encounter OAuth errors ("Bad OAuth request"), ensure your Spotify app is properly configured:
-1. Go to https://developer.spotify.com/dashboard
-2. Select your Spotify app
-3. Under Settings → User Management, add your Spotify account email address
-4. Re-authorize the Replit Spotify connector
-5. Restart the application workflow
+If you encounter OAuth errors, ensure your Spotify app is properly configured:
 
-This is required when your Spotify app is in Development Mode, which limits access to explicitly whitelisted users.
+**Development Mode Requirements:**
+1. Go to https://developer.spotify.com/dashboard
+2. Select your app
+3. Under Settings → User Management, add your Spotify account email
+4. Under Settings → Redirect URIs, add your Replit callback URL:
+   - Format: `https://<your-replit-domain>/api/auth/callback`
+5. Save changes and click "Connect with Spotify" in the app
+
+Development Mode limits access to explicitly whitelisted users.
 
 ## Credits
 
 Built using:
-- Replit's Spotify connector for seamless auth
-- Spotify Web API for music data
+- Spotify Web API for music data and OAuth authentication
 - shadcn/ui for beautiful, accessible components
 - Framer Motion for smooth swipe animations
