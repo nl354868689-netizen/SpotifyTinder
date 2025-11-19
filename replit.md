@@ -180,6 +180,13 @@ The app has been tested for:
 ## Recent Changes
 
 ### November 19, 2025 (Latest)
+- **Production OAuth Fix**: Fixed OAuth redirect URI for published deployments
+  - Updated `getRedirectUri()` to use correct Replit environment variables (`REPLIT_DEPLOYMENT` and `REPLIT_DOMAINS`)
+  - Added robust validation: filters empty domains, strips protocol prefixes, fails fast on misconfiguration
+  - Includes logging for visibility into which domain is being used
+  - Ensures OAuth works correctly on published app (https://spotifytinder.replit.app)
+  - **Action Required**: User must republish app for fix to take effect in production
+
 - **Auto-Play on Swipe**: Implemented automatic Spotify playback when cards become visible
   - Songs automatically start playing when card appears at the top of the stack
   - Users can listen while deciding whether to swipe left or right
@@ -196,8 +203,8 @@ The app has been tested for:
   - Continuous improvement: recommendations get better as user swipes more
 
 - **Direct OAuth Implementation**: Migrated from Replit connector to direct Spotify OAuth 2.0
-- Uses custom credentials stored in Replit Secrets for full control
-- Implements authorization code flow with automatic token refresh
+  - Uses custom credentials stored in Replit Secrets for full control
+  - Implements authorization code flow with automatic token refresh
 
 ### November 14, 2025
 - **Undo Functionality**: Added undo button to restore last swiped card and remove from Spotify playlist
