@@ -107,7 +107,8 @@ export default function SwipeView({ playlist, onBack }: SwipeViewProps) {
         const response = await fetch(`/api/playlists/${playlist.id}/artists`);
         const data = await response.json();
         if (data.artistIds && data.artistIds.length > 0) {
-          setSeedArtistIds(data.artistIds.slice(0, 5));
+          // Use ALL artists from the playlist for maximum variety
+          setSeedArtistIds(data.artistIds);
         } else {
           setSeedArtistIds(["4NHQUGzhtTLFvgF5SZesLK", "6eUKZXaKkcviH0Ku9w2n3V", "1Xyo4u8uXC1ZmMpatF05PJ"]);
           toast({
@@ -158,8 +159,9 @@ export default function SwipeView({ playlist, onBack }: SwipeViewProps) {
         setAddedCount((prev) => prev + 1);
         setLikedTrackIds(prev => [...prev, currentTrack.id]);
 
+        // Add new artists to the pool (no limit)
         const newArtistIds = currentTrack.artists.map((a) => a.id);
-        const updatedSeeds = [...new Set([...seedArtistIds, ...newArtistIds])].slice(-5);
+        const updatedSeeds = [...new Set([...seedArtistIds, ...newArtistIds])];
         
         setSeedArtistIds(updatedSeeds);
 
