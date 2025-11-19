@@ -44,20 +44,52 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Play track on user's Spotify device
   app.post("/api/play/:trackId", async (req, res) => {
     try {
+      // Check authentication first
+      if (!isAuthenticated(req.session)) {
+        return res.status(401).json({ 
+          error: "Not authenticated",
+          details: "Please connect your Spotify account first"
+        });
+      }
+
       const { trackId } = req.params;
       const spotify = await getUncachableSpotifyClient(req.session);
 
       // Start playback of the track on user's active device
-      await (spotify.player.startResumePlayback as any)(undefined, {
-        uris: [`spotify:track:${trackId}`]
-      });
+      // Parameters: device_id, context_uri, uris, offset, position_ms
+      await (spotify.player.startResumePlayback as any)(
+        undefined, // device_id (use active device)
+        undefined, // context_uri (not playing from context)
+        [`spotify:track:${trackId}`] // uris array
+      );
       
       res.json({ success: true });
     } catch (error: any) {
-      console.error("Failed to play track:", error);
-      res.status(500).json({ 
-        error: error.message || "Failed to start playback",
-        details: "Make sure you have an active Spotify device (phone, desktop, or web player) and Spotify Premium"
+      console.error("Failed to play track:", error, "Status:", error.statusCode, "Body:", error.body);
+      
+      // Extract Spotify error status code
+      const statusCode = error.statusCode || error.body?.error?.status || 500;
+      let userMessage = "Failed to start playback";
+      let details = "";
+      
+      // Map Spotify errors to user-friendly messages
+      if (statusCode === 403) {
+        userMessage = "Spotify Premium Required";
+        details = "Controlling playback requires a Spotify Premium account";
+      } else if (statusCode === 404) {
+        userMessage = "No Active Device";
+        details = "Please open Spotify on your phone, computer, or web player first";
+      } else if (statusCode === 502 || error.message?.includes("Restricted device")) {
+        userMessage = "Device Unavailable";
+        details = "The active device cannot be controlled remotely";
+      } else {
+        // Preserve original error message for unknown cases
+        details = error.body?.error?.message || error.message || "Make sure you have Spotify Premium and an active device";
+      }
+      
+      res.status(statusCode).json({ 
+        error: userMessage,
+        details: details
       });
     }
   });
