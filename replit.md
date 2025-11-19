@@ -18,7 +18,7 @@ SwipeTune integrates with Spotify using Replit's Spotify connector to provide pe
 - **Onboarding**: First-time user tutorial explaining swipe gestures
 
 ### Extended Features
-- **Spotify Playback**: Click play button to play full songs on user's Spotify device (requires Spotify Premium)
+- **Auto-Play on Spotify**: Songs automatically play on user's Spotify device when cards become visible, letting users listen while deciding whether to swipe. Falls back to 30-second preview if Spotify playback fails (requires Spotify Premium for full tracks).
 - **Undo Functionality**: Undo button that restores the last swiped card and removes it from Spotify playlist if applicable
 - **Swipe History View**: Dedicated page showing all liked and rejected songs with album art, organized in tabs
 - **Advanced Filtering**: Filter recommendations by genre (multi-select), popularity range (0-100), and release date range
@@ -180,6 +180,13 @@ The app has been tested for:
 ## Recent Changes
 
 ### November 19, 2025 (Latest)
+- **Auto-Play on Swipe**: Implemented automatic Spotify playback when cards become visible
+  - Songs automatically start playing when card appears at the top of the stack
+  - Users can listen while deciding whether to swipe left or right
+  - Token-based system prevents stale playback from processing for cards that are no longer visible
+  - Gracefully falls back to 30-second preview if Spotify playback fails or user doesn't have Premium
+  - Requires active Spotify device (phone, desktop, or web player) for full track playback
+
 - **Smart Learning Algorithm**: Implemented intelligent recommendation system that learns from user behavior
   - Tracks artist preferences: counts how many times user likes songs from each artist
   - Weighted random selection: liked artists appear 2-5x more often in recommendations
