@@ -33,6 +33,10 @@ async function getAccessToken() {
   const clientId = connectionSettings?.settings?.oauth?.credentials?.client_id;
   const expiresIn = connectionSettings.settings?.oauth?.credentials?.expires_in;
   
+  console.log('DEBUG - Spotify Client ID from connector:', clientId);
+  console.log('DEBUG - Has access token:', !!accessToken);
+  console.log('DEBUG - Has refresh token:', !!refreshToken);
+  
   if (!connectionSettings || (!accessToken || !clientId || !refreshToken)) {
     throw new Error('Spotify not connected');
   }
