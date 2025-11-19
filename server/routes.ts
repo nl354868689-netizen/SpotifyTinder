@@ -115,18 +115,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const allTracks: any[] = [];
       const seenTrackIds = new Set<string>();
 
-      // Randomly select 5 artists from all available artists for maximum variety
-      const artistsPerFetch = 5;
+      // Pick MANY random artists and get just a few tracks from each for maximum variety
+      const artistsPerFetch = Math.min(25, artistIdArray.length); // Use up to 25 different artists
+      const tracksPerArtist = 2; // Only get 2 tracks from each artist
       const shuffledArtists = [...artistIdArray].sort(() => Math.random() - 0.5);
-      const selectedArtists = shuffledArtists.slice(0, Math.min(artistsPerFetch, artistIdArray.length));
+      const selectedArtists = shuffledArtists.slice(0, artistsPerFetch);
 
-      console.log(`Randomly selected ${selectedArtists.length} artists from ${artistIdArray.length} total`);
+      console.log(`Randomly selected ${selectedArtists.length} different artists from ${artistIdArray.length} total`);
 
-      // Get top tracks from selected artists
+      // Get just a few top tracks from EACH artist for variety
       for (const artistId of selectedArtists) {
         try {
           const topTracks = await spotify.artists.topTracks(artistId, 'US');
-          topTracks.tracks.forEach((track: any) => {
+          // Only take first 2 tracks from each artist
+          topTracks.tracks.slice(0, tracksPerArtist).forEach((track: any) => {
             if (!seenTrackIds.has(track.id)) {
               seenTrackIds.add(track.id);
               // Prioritize tracks with preview URLs
