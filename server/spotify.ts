@@ -28,6 +28,7 @@ export function getAuthorizationUrl(): string {
     'user-library-read',
     'user-library-modify',
     'user-read-playback-state',
+    'user-modify-playback-state',
     'user-read-currently-playing',
     'user-read-recently-played',
     'user-top-read'

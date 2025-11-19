@@ -41,6 +41,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Play track on user's Spotify device
+  app.post("/api/play/:trackId", async (req, res) => {
+    try {
+      const { trackId } = req.params;
+      const spotify = await getUncachableSpotifyClient();
+
+      // Start playback of the track on user's active device
+      await spotify.player.startResumePlayback(undefined, undefined, [`spotify:track:${trackId}`]);
+      
+      res.json({ success: true });
+    } catch (error: any) {
+      console.error("Failed to play track:", error);
+      res.status(500).json({ 
+        error: error.message || "Failed to start playback",
+        details: "Make sure you have an active Spotify device (phone, desktop, or web player) and Spotify Premium"
+      });
+    }
+  });
+
   app.get("/api/playlists", async (req, res) => {
     try {
       const spotify = await getUncachableSpotifyClient();
