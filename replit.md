@@ -46,8 +46,12 @@ SwipeTune integrates with Spotify using Replit's Spotify connector to provide pe
   - `GET /api/auth/status`: Check Spotify connection status
   - `GET /api/playlists`: Fetch user's Spotify playlists
   - `GET /api/playlists/:id/artists`: Extract artist IDs from playlist
-  - `GET /api/recommendations`: Get song discoveries using artist top tracks and related artists (supports popularity, year filters)
-  - `POST /api/playlists/:id/tracks`: Add track to playlist
+  - `GET /api/recommendations`: Smart recommendations with learning
+    - Builds weighted pool from playlist artists (liked artists get 2-5x weight)
+    - Filters out recently served artists (last 30)
+    - Fetches 10 artists concurrently with timeouts
+    - Every 3rd fetch: discovers related artists from top liked artists
+  - `POST /api/playlists/:id/tracks`: Add track to playlist AND update artist preferences
   - `DELETE /api/playlists/:playlistId/tracks/:trackId`: Remove track from playlist (undo)
 
 - **Spotify Integration**:
@@ -155,12 +159,12 @@ shared/
 ## Session Data
 
 Tracked per playlist session (in-memory):
-- `seedArtistIds`: Current 5 artists used for recommendations (evolves as user likes songs)
-- `likedTrackIds`: All tracks added to playlist (prevents re-showing)
+- `seedArtistIds`: Initial artist seeds from playlist
+- `addedTrackIds`: All tracks added to playlist (prevents re-showing)
 - `rejectedTrackIds`: All tracks swiped left (prevents re-showing)
-- `allTracks`: Queue of recommendation tracks to display
-- `currentIndex`: Position in the deck
-- `fetchCounter`: Offset for API parameter variation
+- `artistPreferences`: Map of artistId → like count (learning signal)
+- `discoveredRelatedArtists`: Artists found via Related Artists API
+- `recentlyServedArtists`: Last 30 artists shown (prevents immediate repeats)
 
 ## Testing
 
@@ -174,7 +178,15 @@ The app has been tested for:
 
 ## Recent Changes
 
-### November 19, 2025
+### November 19, 2025 (Latest)
+- **Smart Learning Algorithm**: Implemented intelligent recommendation system that learns from user behavior
+  - Tracks artist preferences: counts how many times user likes songs from each artist
+  - Weighted random selection: liked artists appear 2-5x more often in recommendations
+  - Related artist discovery: finds similar artists from user's top 3 most-liked artists
+  - Short-term exclusion: tracks last 30 served artists to prevent immediate repeats
+  - Performance optimized: 10 concurrent API calls with 5-second timeouts
+  - Continuous improvement: recommendations get better as user swipes more
+
 - **Direct OAuth Implementation**: Migrated from Replit connector to direct Spotify OAuth 2.0
 - Uses custom credentials stored in Replit Secrets for full control
 - Implements authorization code flow with automatic token refresh
