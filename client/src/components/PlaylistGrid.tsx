@@ -11,7 +11,7 @@ export function PlaylistGrid({ playlists, onSelectPlaylist }: PlaylistGridProps)
   return (
     <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 p-4">
       {playlists.map((playlist) => {
-        const coverImage = playlist.images[0]?.url || "";
+        const coverImage = playlist.images?.[0]?.url || "";
 
         return (
           <Card
