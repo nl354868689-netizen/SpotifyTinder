@@ -140,68 +140,47 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       });
 
-      // Shuffle and select artists (heavily weighted toward liked artists)
-      const artistsPerFetch = 25;
-      const tracksPerArtist = 2;
-      const shuffledPool = [...weightedArtistPool].sort(() => Math.random() - 0.5);
-      const selectedArtistsWithDupes = shuffledPool.slice(0, artistsPerFetch);
-      // Remove duplicates but keep order
-      const selectedArtists = Array.from(new Set(selectedArtistsWithDupes));
+      // HYBRID APPROACH: Weighted random + short-term exclusion for variety
+      const artistsPerFetch = 10;
+      const tracksPerArtist = 3;
+      
+      // Get recently served artists to avoid immediate repeats
+      const recentlyServed = new Set(session?.recentlyServedArtists || []);
+      
+      // Filter out recently served artists (unless pool is too small)
+      const availablePool = weightedArtistPool.filter(id => !recentlyServed.has(id));
+      const poolToUse = availablePool.length >= artistsPerFetch ? availablePool : weightedArtistPool;
+      
+      // Random selection from filtered pool
+      const shuffled = [...poolToUse].sort(() => Math.random() - 0.5);
+      const selectedArtists = Array.from(new Set(shuffled.slice(0, artistsPerFetch)));
+      
+      // Track these artists as recently served (keep last 30)
+      const updatedRecent = [...selectedArtists, ...Array.from(recentlyServed)].slice(0, 30);
+      await storage.updateSwipeSession(playlistId, { recentlyServedArtists: updatedRecent });
 
       const topLikedCount = Object.keys(artistPreferences).length;
-      console.log(`Smart selection: ${selectedArtists.length} artists (learned from ${topLikedCount} liked artists)`);
+      console.log(`Smart selection (offset ${offset}): ${selectedArtists.length} artists (learned from ${topLikedCount} liked artists)`);
 
-      // Get just a few top tracks from EACH artist for variety
-      for (const artistId of selectedArtists) {
+      // CONCURRENT API CALLS with timeout: Fetch tracks from all artists in parallel
+      const trackPromises = selectedArtists.map(async (artistId) => {
         try {
-          const topTracks = await spotify.artists.topTracks(artistId, 'US');
-          // Only take first 2 tracks from each artist
-          topTracks.tracks.slice(0, tracksPerArtist).forEach((track: any) => {
-            if (!seenTrackIds.has(track.id)) {
-              seenTrackIds.add(track.id);
-              // Prioritize tracks with preview URLs
-              if (track.preview_url) {
-                allTracks.unshift(track); // Add to front
-              } else {
-                allTracks.push(track); // Add to back
-              }
-            }
-          });
+          const timeout = new Promise((_, reject) => 
+            setTimeout(() => reject(new Error('Timeout')), 5000)
+          );
+          const request = spotify.artists.topTracks(artistId, 'US');
+          const topTracks = await Promise.race([request, timeout]) as any;
+          return topTracks.tracks.slice(0, tracksPerArtist);
         } catch (err) {
-          console.error(`Failed to get top tracks for artist ${artistId}:`, err);
+          console.error(`Failed to get top tracks for artist ${artistId}`);
+          return [];
         }
-      }
+      });
 
-      // SMART DISCOVERY: Get related artists from the TOP liked artists
-      const relatedArtistIds = new Set<string>();
-      const sortedByLikes = Object.entries(artistPreferences)
-        .sort(([, a], [, b]) => b - a)
-        .slice(0, 3)
-        .map(([id]) => id);
-
-      // Discover related artists from user's favorites
-      for (const artistId of sortedByLikes) {
-        try {
-          const relatedArtists = await spotify.artists.relatedArtists(artistId);
-          const newRelated = relatedArtists.artists.slice(0, 5).map(a => a.id);
-          newRelated.forEach(id => relatedArtistIds.add(id));
-          
-          // Save discovered artists to session for future use
-          const currentDiscovered = session?.discoveredRelatedArtists || [];
-          const updatedDiscovered = Array.from(new Set([...currentDiscovered, ...newRelated]));
-          await storage.updateSwipeSession(playlistId, { discoveredRelatedArtists: updatedDiscovered });
-          
-          console.log(`Discovered ${newRelated.length} related artists from liked artist`);
-        } catch (err) {
-          // Related Artists API might fail, continue silently
-        }
-      }
-
-      // Get tracks from related artists if available
-      for (const relatedArtistId of Array.from(relatedArtistIds).slice(0, 3)) {
-        try {
-          const topTracks = await spotify.artists.topTracks(relatedArtistId, 'US');
-          topTracks.tracks.forEach((track: any) => {
+      const trackResults = await Promise.allSettled(trackPromises);
+      trackResults.forEach(result => {
+        if (result.status === 'fulfilled') {
+          result.value.forEach((track: any) => {
             if (!seenTrackIds.has(track.id)) {
               seenTrackIds.add(track.id);
               if (track.preview_url) {
@@ -211,8 +190,44 @@ export async function registerRoutes(app: Express): Promise<Server> {
               }
             }
           });
-        } catch (err) {
-          // Continue even if one artist fails
+        }
+      });
+
+      // SMART DISCOVERY: Only discover related artists occasionally (every 3rd fetch) to reduce API calls
+      if (offset % 3 === 0 && Object.keys(artistPreferences).length > 0) {
+        const sortedByLikes = Object.entries(artistPreferences)
+          .sort(([, a], [, b]) => b - a)
+          .slice(0, 2) // Only top 2 artists
+          .map(([id]) => id);
+
+        // Concurrent related artist discovery with timeout
+        const relatedPromises = sortedByLikes.map(async (artistId) => {
+          try {
+            const timeout = new Promise((_, reject) => 
+              setTimeout(() => reject(new Error('Timeout')), 5000)
+            );
+            const request = spotify.artists.relatedArtists(artistId);
+            const relatedArtists = await Promise.race([request, timeout]) as any;
+            return relatedArtists.artists.slice(0, 3).map((a: any) => a.id);
+          } catch {
+            return [];
+          }
+        });
+
+        const relatedResults = await Promise.allSettled(relatedPromises);
+        const newRelatedIds = new Set<string>();
+        
+        relatedResults.forEach(result => {
+          if (result.status === 'fulfilled') {
+            result.value.forEach(id => newRelatedIds.add(id));
+          }
+        });
+
+        if (newRelatedIds.size > 0) {
+          const currentDiscovered = session?.discoveredRelatedArtists || [];
+          const updatedDiscovered = Array.from(new Set([...currentDiscovered, ...Array.from(newRelatedIds)]));
+          await storage.updateSwipeSession(playlistId, { discoveredRelatedArtists: updatedDiscovered });
+          console.log(`Discovered ${newRelatedIds.size} new related artists`);
         }
       }
 
@@ -300,7 +315,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
             rejectedTrackIds: [],
             currentRecommendations: [],
             artistPreferences: {},
-            discoveredRelatedArtists: []
+            discoveredRelatedArtists: [],
+            recentlyServedArtists: []
           };
           await storage.saveSwipeSession(session);
         }

@@ -53,6 +53,7 @@ export const swipeSessionSchema = z.object({
   // Smart learning: track which artists the user likes
   artistPreferences: z.record(z.string(), z.number()).optional(), // artistId -> like count
   discoveredRelatedArtists: z.array(z.string()).optional(), // artists found via Related Artists API
+  recentlyServedArtists: z.array(z.string()).optional(), // last 30 artists shown (for variety)
 });
 
 export type SwipeSession = z.infer<typeof swipeSessionSchema>;
