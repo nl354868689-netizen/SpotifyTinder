@@ -6,17 +6,36 @@ const clientSecret = process.env.SPOTIFY_CLIENT_SECRET!;
 // Get redirect URI based on environment
 function getRedirectUri() {
   // Check if running in production (published deployment)
-  if (process.env.REPLIT_ENVIRONMENT === 'production' && process.env.REPLIT_DOMAIN) {
-    return `https://${process.env.REPLIT_DOMAIN}/api/auth/callback`;
+  if (process.env.REPLIT_DEPLOYMENT === '1') {
+    if (!process.env.REPLIT_DOMAINS) {
+      throw new Error('REPLIT_DOMAINS not set in published deployment');
+    }
+    
+    // REPLIT_DOMAINS is a comma-separated list, filter out empty entries
+    const domains = process.env.REPLIT_DOMAINS
+      .split(',')
+      .map(d => d.trim())
+      .map(d => d.replace(/^https?:\/\//, '')) // Strip any accidental protocol prefix
+      .filter(d => d.length > 0);
+    
+    if (domains.length === 0) {
+      throw new Error('REPLIT_DOMAINS contains no valid domains');
+    }
+    
+    const domain = domains[0];
+    console.log(`[Spotify OAuth] Using production domain: ${domain}`);
+    return `https://${domain}/api/auth/callback`;
   }
   
   // Check if running in development on Replit
   const replitDevDomain = process.env.REPLIT_DEV_DOMAIN;
   if (replitDevDomain) {
+    console.log(`Using dev domain: ${replitDevDomain}`);
     return `https://${replitDevDomain}/api/auth/callback`;
   }
   
   // Fallback to localhost for local development
+  console.log('Using localhost for local development');
   return 'http://localhost:5000/api/auth/callback';
 }
 
