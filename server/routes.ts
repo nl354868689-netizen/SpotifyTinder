@@ -343,6 +343,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/playlists/:playlistId/tracks", async (req, res) => {
     try {
+      // Check authentication first
+      if (!isAuthenticated(req.session)) {
+        return res.status(401).json({ 
+          error: "Not authenticated",
+          details: "Please connect your Spotify account first"
+        });
+      }
+
       const { playlistId } = req.params;
       const { trackId, artistIds } = req.body;
 
@@ -386,8 +394,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       res.json({ success: true, snapshot_id: (response as any)?.snapshot_id });
     } catch (error: any) {
-      console.error("Error adding track to playlist:", error);
-      res.status(500).json({ error: error.message || "Failed to add track to playlist" });
+      console.error("Error adding track to playlist:", error, "Status:", error.statusCode, "Body:", error.body);
+      
+      // Extract Spotify error status code
+      const statusCode = error.statusCode || error.body?.error?.status || 500;
+      let userMessage = "Failed to add track to playlist";
+      let details = "";
+      
+      // Map Spotify errors to user-friendly messages
+      if (statusCode === 403) {
+        userMessage = "Permission Denied";
+        details = "This playlist may not be yours, or you don't have permission to modify it. Try selecting a playlist you own.";
+      } else if (statusCode === 401) {
+        userMessage = "Authentication Error";
+        details = "Your Spotify session has expired. Please reconnect your account.";
+      } else if (statusCode === 404) {
+        userMessage = "Playlist Not Found";
+        details = "The playlist could not be found. It may have been deleted.";
+      } else {
+        // Preserve original error message for unknown cases
+        details = error.body?.error?.message || error.message || "An unexpected error occurred";
+      }
+      
+      res.status(statusCode).json({ 
+        error: userMessage,
+        details: details
+      });
     }
   });
 
