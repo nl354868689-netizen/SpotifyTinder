@@ -115,18 +115,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const allTracks: any[] = [];
       const seenTrackIds = new Set<string>();
 
-      // Rotate through artists aggressively - jump by 5 each time for variety
+      // Randomly select 5 artists from all available artists for maximum variety
       const artistsPerFetch = 5;
-      const jumpSize = 5; // Jump by 5 artists each fetch
-      const rotationIndex = (offset * jumpSize) % artistIdArray.length;
-      
-      const selectedArtists: string[] = [];
-      for (let i = 0; i < artistsPerFetch; i++) {
-        const index = (rotationIndex + i) % artistIdArray.length;
-        selectedArtists.push(artistIdArray[index]);
-      }
+      const shuffledArtists = [...artistIdArray].sort(() => Math.random() - 0.5);
+      const selectedArtists = shuffledArtists.slice(0, Math.min(artistsPerFetch, artistIdArray.length));
 
-      console.log(`Offset ${offset}, rotation ${rotationIndex}: using ${selectedArtists.length} different artists`);
+      console.log(`Randomly selected ${selectedArtists.length} artists from ${artistIdArray.length} total`);
 
       // Get top tracks from selected artists
       for (const artistId of selectedArtists) {
