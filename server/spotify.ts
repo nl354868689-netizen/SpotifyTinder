@@ -5,10 +5,18 @@ const clientSecret = process.env.SPOTIFY_CLIENT_SECRET!;
 
 // Get redirect URI based on environment
 function getRedirectUri() {
+  // Check if running in production (published deployment)
+  if (process.env.REPLIT_ENVIRONMENT === 'production' && process.env.REPLIT_DOMAIN) {
+    return `https://${process.env.REPLIT_DOMAIN}/api/auth/callback`;
+  }
+  
+  // Check if running in development on Replit
   const replitDevDomain = process.env.REPLIT_DEV_DOMAIN;
   if (replitDevDomain) {
     return `https://${replitDevDomain}/api/auth/callback`;
   }
+  
+  // Fallback to localhost for local development
   return 'http://localhost:5000/api/auth/callback';
 }
 
