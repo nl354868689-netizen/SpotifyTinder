@@ -16,30 +16,75 @@ export function SwipeCard({ track, onSwipe, style, isTop = false }: SwipeCardPro
   const [isPlaying, setIsPlaying] = useState(false);
   const [exitX, setExitX] = useState(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const prevIsTopRef = useRef(false);
+  const prevTrackIdRef = useRef(track.id);
+  const currentPlaybackTokenRef = useRef(0);
   const { toast } = useToast();
 
-  // Auto-play when card becomes top card
+  // Auto-play on Spotify when card becomes top card
   useEffect(() => {
-    if (isTop && track.preview_url && !audioRef.current) {
-      const audio = new Audio(track.preview_url);
-      audioRef.current = audio;
-      audio.play().catch(() => {
-        // Auto-play might be blocked by browser
-        setIsPlaying(false);
-      });
-      setIsPlaying(true);
-      audio.onended = () => setIsPlaying(false);
+    let isActive = true;
+    const isNewTop = isTop && !prevIsTopRef.current;
+    const isNewTrack = track.id !== prevTrackIdRef.current;
+    const wasTop = prevIsTopRef.current;
+    
+    // Update refs
+    prevIsTopRef.current = isTop;
+    prevTrackIdRef.current = track.id;
+    
+    // If card was top and is no longer top, invalidate all in-flight requests
+    if (wasTop && !isTop) {
+      currentPlaybackTokenRef.current++;
+    }
+    
+    if (isTop && (isNewTop || isNewTrack)) {
+      // Generate a unique token for this playback attempt
+      const playbackToken = ++currentPlaybackTokenRef.current;
+      
+      // Try to play full track on Spotify
+      apiRequest("POST", `/api/play/${track.id}`)
+        .then(() => {
+          // Ignore if this is a stale request (token doesn't match)
+          if (playbackToken !== currentPlaybackTokenRef.current) {
+            console.log("Ignoring stale Spotify playback completion");
+            return;
+          }
+          // Playback started successfully for current card
+        })
+        .catch((error: any) => {
+          // Ignore if this is a stale request
+          if (playbackToken !== currentPlaybackTokenRef.current) {
+            return;
+          }
+          
+          console.error("Failed to auto-play on Spotify:", error);
+          // Only fall back to preview if this card is still active
+          if (isActive && track.preview_url && !audioRef.current) {
+            const audio = new Audio(track.preview_url);
+            audioRef.current = audio;
+            audio.play().catch(() => {
+              setIsPlaying(false);
+            });
+            setIsPlaying(true);
+            audio.onended = () => setIsPlaying(false);
+          }
+        });
     }
 
-    // Cleanup when card is no longer top
+    // Cleanup always runs when effect re-runs or component unmounts
     return () => {
-      if (audioRef.current && !isTop) {
+      isActive = false;
+      // Invalidate token if this card was top when cleanup runs
+      if (prevIsTopRef.current) {
+        currentPlaybackTokenRef.current++;
+      }
+      if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current = null;
         setIsPlaying(false);
       }
     };
-  }, [isTop, track.preview_url]);
+  }, [isTop, track.id, track.preview_url]);
 
   const x = useMotionValue(0);
   const rotate = useTransform(x, [-200, 200], [-25, 25]);
