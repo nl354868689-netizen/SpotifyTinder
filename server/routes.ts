@@ -109,8 +109,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const targetEnergy = 0.3 + (offset % 7) * 0.1;
       const targetDanceability = 0.3 + ((offset + 2) % 7) * 0.1;
       
+      // Ensure we have at least one seed
+      if (artistIdArray.length === 0 && genres.length === 0) {
+        return res.status(400).json({ error: "No seeds available for recommendations" });
+      }
+
+      const seedArtists = genres.length === 0 ? artistIdArray : artistIdArray.slice(0, 5 - genres.length);
+      const seedGenres = genres.slice(0, 5);
+
       const recommendationParams: any = {
-        seed_artists: genres.length === 0 ? artistIdArray : artistIdArray.slice(0, 5 - genres.length),
         limit: 50,
         min_popularity: minPopularity,
         max_popularity: maxPopularity,
@@ -118,9 +125,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
         target_danceability: targetDanceability,
       };
 
-      if (genres.length > 0) {
-        recommendationParams.seed_genres = genres.slice(0, 5);
+      if (seedArtists.length > 0) {
+        recommendationParams.seed_artists = seedArtists;
       }
+
+      if (seedGenres.length > 0) {
+        recommendationParams.seed_genres = seedGenres;
+      }
+
+      console.log('Fetching recommendations with params:', recommendationParams);
 
       const recommendations = await spotify.recommendations.get(recommendationParams);
 
