@@ -1,7 +1,7 @@
 import { motion, useMotionValue, useTransform, PanInfo } from "framer-motion";
-import { Music, Play, Pause, X, Heart } from "lucide-react";
+import { Music, Play, Pause, X, Heart, Volume2, VolumeX } from "lucide-react";
 import { SpotifyTrack } from "@shared/schema";
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 
 interface SwipeCardProps {
   track: SpotifyTrack;
@@ -14,6 +14,29 @@ export function SwipeCard({ track, onSwipe, style, isTop = false }: SwipeCardPro
   const [isPlaying, setIsPlaying] = useState(false);
   const [exitX, setExitX] = useState(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  // Auto-play when card becomes top card
+  useEffect(() => {
+    if (isTop && track.preview_url && !audioRef.current) {
+      const audio = new Audio(track.preview_url);
+      audioRef.current = audio;
+      audio.play().catch(() => {
+        // Auto-play might be blocked by browser
+        setIsPlaying(false);
+      });
+      setIsPlaying(true);
+      audio.onended = () => setIsPlaying(false);
+    }
+
+    // Cleanup when card is no longer top
+    return () => {
+      if (audioRef.current && !isTop) {
+        audioRef.current.pause();
+        audioRef.current = null;
+        setIsPlaying(false);
+      }
+    };
+  }, [isTop, track.preview_url]);
 
   const x = useMotionValue(0);
   const rotate = useTransform(x, [-200, 200], [-25, 25]);
@@ -116,7 +139,7 @@ export function SwipeCard({ track, onSwipe, style, isTop = false }: SwipeCardPro
           </p>
         </div>
 
-        {track.preview_url && (
+        {track.preview_url ? (
           <button
             onClick={togglePlayPreview}
             className="absolute bottom-6 right-6 w-12 h-12 rounded-full bg-white/20 backdrop-blur-md hover-elevate active-elevate-2 flex items-center justify-center transition-all"
@@ -128,6 +151,11 @@ export function SwipeCard({ track, onSwipe, style, isTop = false }: SwipeCardPro
               <Play className="w-6 h-6 text-white" fill="white" />
             )}
           </button>
+        ) : (
+          <div className="absolute bottom-6 right-6 px-3 py-2 rounded-full bg-white/10 backdrop-blur-md flex items-center gap-2">
+            <VolumeX className="w-4 h-4 text-white/60" />
+            <span className="text-xs text-white/60">No preview</span>
+          </div>
         )}
       </div>
     </motion.div>
