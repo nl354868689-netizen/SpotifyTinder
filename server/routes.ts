@@ -48,7 +48,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const spotify = await getUncachableSpotifyClient(req.session);
 
       // Start playback of the track on user's active device
-      await spotify.player.startResumePlayback(undefined, {
+      await (spotify.player.startResumePlayback as any)(undefined, {
         uris: [`spotify:track:${trackId}`]
       });
       
