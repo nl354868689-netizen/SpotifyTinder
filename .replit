@@ -63,4 +63,4 @@ args = "npm run dev"
 waitForPort = 5000
 
 [agent]
-integrations = ["spotify:1.0.0"]
+integrations = ["spotify:1.0.0", "github:1.0.0"]
